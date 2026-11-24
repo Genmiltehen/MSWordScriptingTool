@@ -37,7 +37,9 @@ public sealed class TableRenderer : MarkdownObjectRenderer<DocxRenderer, MdTable
             {
                 var cell = (MdCell)mdCell;
                 var paragraph = new Paragraph(
-                    new ParagraphProperties(new ParagraphStyleId { Val = renderer.StyleId("body") }));
+                    new ParagraphProperties(
+                        new ParagraphStyleId { Val = renderer.StyleId("body") },
+                        new Indentation { FirstLine = "0", Left = "0", Right = "0" }));
 
                 renderer.PushParagraph(paragraph);
                 try

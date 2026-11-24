@@ -60,6 +60,10 @@ public sealed class ParseCodeDirective : IDirectiveHandler
               ?? throw new InvalidOperationException("Не удалось разобрать список файлов в @Parse_code.")
             : [DirectiveInvocation.Unquote(first)];
 
+        var caption = invocation.Arguments.Count > 1
+            ? DirectiveInvocation.Unquote(invocation.Arg(1))
+            : string.Empty;
+
         var sb = new StringBuilder();
         foreach (var file in files)
         {
@@ -85,7 +89,10 @@ public sealed class ParseCodeDirective : IDirectiveHandler
             sb.Append(fence);
         }
 
-        return sb.ToString();
+        var body = sb.ToString();
+        return string.IsNullOrWhiteSpace(caption)
+            ? body
+            : $"{caption}\n\n{body}";
     }
 }
 

@@ -40,6 +40,9 @@ public sealed record PreprocessorConfig
 {
     /// <summary>Пути к DLL с дополнительными директивами (относительно mapping.json).</summary>
     public List<string> Modules { get; init; } = [];
+
+    /// <summary>Оборачивать не-русский текст в курсив (код и ссылки не трогаются).</summary>
+    public bool ItalicizeForeignText { get; init; } = true;
 }
 
 public sealed record StylesConfig
@@ -85,7 +88,7 @@ public sealed record Heading3Rule
 
 public sealed record BulletListRule
 {
-    public string Prefix { get; init; } = "– ";
+    public string Prefix { get; init; } = "–\u00A0";
 }
 
 public sealed record ImageRule

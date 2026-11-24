@@ -1,7 +1,8 @@
 {
   "template": "word_styles.docx",
   "preprocessor": {
-    "modules": []
+    "modules": [],
+    "italicizeForeignText": true
   },
   "styles": {
     "heading1": "О. Глава",
@@ -21,7 +22,7 @@
       "numberItalic": true
     },
     "bulletList": {
-      "prefix": "– "
+      "prefix": "–\u00a0"
     },
     "image": {
       "captionRegex": "^Рисунок\\s+\\d+(?:\\.\\d+)*\\s*[–-]\\s*.*$",

@@ -84,6 +84,15 @@ public static class Program
             var preprocessed = new Preprocessor.Preprocessor(registry)
                 .Process(File.ReadAllText(source), sourceDirectory, config);
 
+            preprocessed = MarkdownSpacingProcessor.Process(preprocessed);
+            if (config.Preprocessor.ItalicizeForeignText)
+            {
+                preprocessed = ForeignTextProcessor.Process(preprocessed);
+            }
+
+            preprocessed = NonBreakingSpaceProcessor.Process(preprocessed);
+            preprocessed = preprocessed.TrimEnd('\r', '\n') + "\n";
+
             if (emitMarkdown)
             {
                 if (output is null)

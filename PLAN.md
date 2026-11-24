@@ -68,12 +68,15 @@ D:\!!GSTU\!tools\word_converter_tool\
    - `@H1(text)` → `# {X} {TEXT}` (uppercase), `@H2(text)` → `## {X}.{Y} Text`, `@H3(text)` → `### {X}.{Y}.{Z} Text`;
    - счётчики сбрасываются по иерархии;
    - `@Parse_code("f.code")` и `@Parse_code(["a.code","b.code"])` → fenced code blocks, язык по расширению, пути относительно входного файла;
+   - `@Parse_code(f, "Содержание файла f.code")` — необязательная подпись над кодом;
    - `@image(src, "Название")` → `![Название](src)` + подпись `Рисунок X.Y – Название`; счётчик рисунков в пределах раздела.
+   - Пост-обработка Markdown: `MarkdownSpacingProcessor` (H1/H2 — `2*\n` после, H2 и рисунок — ещё и перед; H3 — только `1*\n`), `ForeignTextProcessor` (курсив латиницы, кроме кода и ссылок; включается `preprocessor.italicizeForeignText`), `NonBreakingSpaceProcessor` (тире `–` с NBSP `U+00A0`, кроме начала строки; префикс списка тоже `–\u00A0`).
 4. Renderer:
    - открыть копию шаблона, удалить содержимое `Body`, сохранить `sectPr`, styles/numbering/theme/headers/footers;
    - `StyleResolver`: явная ошибка при отсутствии стиля;
    - узлы Markdig → OOXML: headings, paragraph, fenced/inline code, pipe tables, списки с префиксом `– `, ссылки как `Hyperlink`, изображения как `ImagePart` + `Drawing`;
-   - `###`: префикс-номер отдельным `Run` (bold+italic), остаток обычным текстом — уже на этапе 1, это дешёво.
+   - `###`: префикс-номер отдельным `Run` (bold+italic), остаток обычным текстом — уже на этапе 1, это дешёво;
+   - ячейки таблицы явно обнуляют `Indentation` (стиль `Обычный Текст` даёт отступ 1,25 см, в таблице он не нужен).
 5. Тесты/проверка:
    - `tests/sample.src` с примерами всех директив;
    - `dotnet build` без ошибок;
