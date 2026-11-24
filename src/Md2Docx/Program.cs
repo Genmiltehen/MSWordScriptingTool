@@ -2,8 +2,9 @@ using System.CommandLine;
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Validation;
 using DocumentFormat.OpenXml.Wordprocessing;
-using Markdig;
 using Md2Docx.Config;
+using Md2Docx.Pipeline;
+using Md2Docx.Pipeline.Serialization;
 using Md2Docx.Preprocessor;
 using Md2Docx.Renderer;
 
@@ -15,7 +16,7 @@ public static class Program
     {
         var inputArgument = new Argument<string>("input")
         {
-            Description = "Входной файл с директивами препроцессора (.src/.md)"
+            Description = "Входной файл (.docsrc с директивами или обычный .md)"
         };
         var outputArgument = new Argument<string?>("output")
         {
@@ -81,27 +82,19 @@ public static class Program
             registry.RegisterBuiltins();
             registry.LoadModules(config.Preprocessor.Modules, config.BaseDirectory);
 
-            var preprocessed = new Preprocessor.Preprocessor(registry)
-                .Process(File.ReadAllText(source), sourceDirectory, config);
-
-            preprocessed = MarkdownSpacingProcessor.Process(preprocessed);
-            if (config.Preprocessor.ItalicizeForeignText)
-            {
-                preprocessed = ForeignTextProcessor.Process(preprocessed);
-            }
-
-            preprocessed = NonBreakingSpaceProcessor.Process(preprocessed);
-            preprocessed = preprocessed.TrimEnd('\r', '\n') + "\n";
+            var blocks = new PipelineRunner(config, registry, sourceDirectory)
+                .Run(File.ReadAllText(source));
 
             if (emitMarkdown)
             {
+                var markdown = new MarkdownSerializer().Serialize(blocks);
                 if (output is null)
                 {
-                    Console.Out.Write(preprocessed);
+                    Console.Out.Write(markdown);
                 }
                 else
                 {
-                    File.WriteAllText(output, preprocessed);
+                    File.WriteAllText(output, markdown);
                 }
 
                 return 0;
@@ -112,13 +105,11 @@ public static class Program
 
             using var document = TemplateLoader.OpenOutput(template, resultPath);
             var styles = new StyleResolver(document.MainDocumentPart!);
-            var pipeline = new MarkdownPipelineBuilder().UsePipeTables().Build();
             var renderer = new DocxRenderer(document.MainDocumentPart!, config, styles)
             {
                 SourceDirectory = sourceDirectory
             };
-
-            Markdown.Convert(preprocessed, renderer, pipeline);
+            renderer.Render(blocks);
 
             // sectPr обязан быть последним ребёнком body.
             var body = document.MainDocumentPart!.Document!.Body!;
