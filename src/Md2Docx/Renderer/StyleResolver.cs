@@ -24,21 +24,15 @@ public sealed class StyleResolver
             var name = style.StyleName?.Val?.Value;
             if (!string.IsNullOrEmpty(name))
             {
-                _byName.TryAdd(name, id);
+                _ = _byName.TryAdd(name, id);
             }
 
-            _byName.TryAdd(id, id);
+            _ = _byName.TryAdd(id, id);
         }
     }
 
-    public string Resolve(string displayName)
-    {
-        if (_byName.TryGetValue(displayName, out var id))
-        {
-            return id;
-        }
-
-        throw new InvalidOperationException(
+    public string Resolve(string displayName) => _byName.TryGetValue(displayName, out var id)
+            ? id
+            : throw new InvalidOperationException(
             $"Стиль «{displayName}» не найден в шаблоне. Проверьте mapping.json и word_styles.docx.");
-    }
 }

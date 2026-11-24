@@ -70,7 +70,7 @@ public sealed class DocxRenderer : RendererBase
     {
         if (_paragraphs.Count > 0)
         {
-            _paragraphs.Pop();
+            _ = _paragraphs.Pop();
         }
     }
 
@@ -105,10 +105,7 @@ public sealed class DocxRenderer : RendererBase
 
     public void AppendRun(Run run) => TargetParagraph().Append(run);
 
-    public void WriteBreak()
-    {
-        TargetParagraph().Append(new Run(new Break()));
-    }
+    public void WriteBreak() => TargetParagraph().Append(new Run(new Break()));
 
     private Paragraph TargetParagraph() => CurrentParagraph ?? AddParagraph("body");
 }

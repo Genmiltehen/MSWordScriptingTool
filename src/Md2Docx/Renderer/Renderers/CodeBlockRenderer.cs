@@ -7,7 +7,7 @@ public sealed class CodeBlockRenderer : MarkdownObjectRenderer<DocxRenderer, Cod
 {
     protected override void Write(DocxRenderer renderer, CodeBlock obj)
     {
-        renderer.AddParagraph("codeBlock");
+        _ = renderer.AddParagraph("codeBlock");
 
         var text = obj.Lines.ToString().Replace("\r\n", "\n", StringComparison.Ordinal);
         var lines = text.Split('\n');

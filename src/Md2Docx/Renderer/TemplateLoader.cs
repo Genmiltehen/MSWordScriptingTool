@@ -17,7 +17,7 @@ public static class TemplateLoader
         var directory = Path.GetDirectoryName(fullOutput);
         if (!string.IsNullOrEmpty(directory))
         {
-            Directory.CreateDirectory(directory);
+            _ = Directory.CreateDirectory(directory);
         }
 
         File.Copy(templatePath, fullOutput, overwrite: true);

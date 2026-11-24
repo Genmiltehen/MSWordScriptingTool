@@ -58,7 +58,7 @@ public sealed class ParseCodeDirective : IDirectiveHandler
         var files = first.StartsWith('[')
             ? JsonSerializer.Deserialize<List<string>>(first)
               ?? throw new InvalidOperationException("Не удалось разобрать список файлов в @Parse_code.")
-            : new List<string> { DirectiveInvocation.Unquote(first) };
+            : [DirectiveInvocation.Unquote(first)];
 
         var sb = new StringBuilder();
         foreach (var file in files)
@@ -76,13 +76,13 @@ public sealed class ParseCodeDirective : IDirectiveHandler
 
             if (sb.Length > 0)
             {
-                sb.AppendLine();
-                sb.AppendLine();
+                _ = sb.AppendLine();
+                _ = sb.AppendLine();
             }
 
-            sb.Append(fence).AppendLine(lang);
-            sb.AppendLine(content.TrimEnd());
-            sb.Append(fence);
+            _ = sb.Append(fence).AppendLine(lang);
+            _ = sb.AppendLine(content.TrimEnd());
+            _ = sb.Append(fence);
         }
 
         return sb.ToString();

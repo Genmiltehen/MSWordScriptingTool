@@ -1,12 +1,12 @@
-using A = DocumentFormat.OpenXml.Drawing;
-using PIC = DocumentFormat.OpenXml.Drawing.Pictures;
-using WP = DocumentFormat.OpenXml.Drawing.Wordprocessing;
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Wordprocessing;
 using Markdig.Renderers;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
+using A = DocumentFormat.OpenXml.Drawing;
+using PIC = DocumentFormat.OpenXml.Drawing.Pictures;
+using WP = DocumentFormat.OpenXml.Drawing.Wordprocessing;
 
 namespace Md2Docx.Renderer.Renderers;
 
@@ -143,15 +143,12 @@ internal static class ImageWriter
         var paragraph = renderer.CurrentParagraph ?? renderer.AddParagraph("imageCaption");
         var properties = paragraph.GetFirstChild<ParagraphProperties>();
         var style = properties?.GetFirstChild<ParagraphStyleId>();
-        if (style is not null)
-        {
-            style.Val = renderer.StyleId("imageCaption");
-        }
+        style?.Val = renderer.StyleId("imageCaption");
 
         paragraph.Append(new Run(BuildDrawing(relationshipId, width, height, Path.GetFileName(path))));
     }
 
-    private static DocumentFormat.OpenXml.Wordprocessing.Drawing BuildDrawing(
+    private static Drawing BuildDrawing(
         string relationshipId, long width, long height, string name)
     {
         var inline = new WP.Inline(
@@ -176,9 +173,10 @@ internal static class ImageWriter
                             {
                                 Preset = A.ShapeTypeValues.Rectangle
                             }))
-                ) { Uri = "http://schemas.openxmlformats.org/drawingml/2006/picture" }));
+                )
+                { Uri = "http://schemas.openxmlformats.org/drawingml/2006/picture" }));
 
-        return new DocumentFormat.OpenXml.Wordprocessing.Drawing(inline);
+        return new Drawing(inline);
     }
 
     private static PartTypeInfo ImagePartTypeFor(string path) =>

@@ -3,30 +3,16 @@ using System.Text;
 namespace Md2Docx.Preprocessor;
 
 /// <summary>Разобранный вызов директивы вида @Name(arg1, arg2).</summary>
-public sealed class DirectiveInvocation
+public sealed class DirectiveInvocation(string name, string argumentsText, string raw)
 {
-    public string Name { get; }
-    public string ArgumentsText { get; }
-    public string Raw { get; }
-    public IReadOnlyList<string> Arguments { get; }
+    public string Name { get; } = name;
+    public string ArgumentsText { get; } = argumentsText;
+    public string Raw { get; } = raw;
+    public IReadOnlyList<string> Arguments { get; } = SplitArguments(argumentsText);
 
-    public DirectiveInvocation(string name, string argumentsText, string raw)
-    {
-        Name = name;
-        ArgumentsText = argumentsText;
-        Raw = raw;
-        Arguments = SplitArguments(argumentsText);
-    }
-
-    public string Arg(int index)
-    {
-        if (index >= Arguments.Count)
-        {
-            throw new InvalidOperationException($"У директивы @{Name} не хватает аргументов (нужен №{index + 1}).");
-        }
-
-        return Arguments[index];
-    }
+    public string Arg(int index) => index >= Arguments.Count
+            ? throw new InvalidOperationException($"У директивы @{Name} не хватает аргументов (нужен №{index + 1}).")
+            : Arguments[index];
 
     public static string Unquote(string value)
     {
@@ -50,7 +36,7 @@ public sealed class DirectiveInvocation
                 i++;
             }
 
-            sb.Append(trimmed[i]);
+            _ = sb.Append(trimmed[i]);
         }
 
         return sb.ToString();
@@ -66,7 +52,7 @@ public sealed class DirectiveInvocation
 
         var start = 0;
         var depth = 0;
-        char quote = '\0';
+        var quote = '\0';
 
         for (var i = 0; i < text.Length; i++)
         {
@@ -105,6 +91,8 @@ public sealed class DirectiveInvocation
                 case ',' when depth == 0:
                     result.Add(text[start..i].Trim());
                     start = i + 1;
+                    break;
+                default:
                     break;
             }
         }

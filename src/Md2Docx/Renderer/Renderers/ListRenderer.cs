@@ -12,7 +12,7 @@ public sealed class ListRenderer : MarkdownObjectRenderer<DocxRenderer, ListBloc
 
         foreach (var item in obj)
         {
-            renderer.AddParagraph("body");
+            _ = renderer.AddParagraph("body");
             renderer.WriteText(prefix);
 
             foreach (var child in (ListItemBlock)item)

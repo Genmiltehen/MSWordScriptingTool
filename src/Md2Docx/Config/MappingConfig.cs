@@ -29,23 +29,17 @@ public sealed record MappingConfig
         return config;
     }
 
-    public string ResolveTemplate(string? overridePath)
-    {
-        if (!string.IsNullOrWhiteSpace(overridePath))
-        {
-            return Path.GetFullPath(overridePath);
-        }
-
-        return Path.IsPathRooted(Template)
+    public string ResolveTemplate(string? overridePath) => !string.IsNullOrWhiteSpace(overridePath)
+            ? Path.GetFullPath(overridePath)
+            : Path.IsPathRooted(Template)
             ? Template
             : Path.GetFullPath(Path.Combine(BaseDirectory, Template));
-    }
 }
 
 public sealed record PreprocessorConfig
 {
     /// <summary>Пути к DLL с дополнительными директивами (относительно mapping.json).</summary>
-    public List<string> Modules { get; init; } = new();
+    public List<string> Modules { get; init; } = [];
 }
 
 public sealed record StylesConfig

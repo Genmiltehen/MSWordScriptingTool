@@ -109,7 +109,7 @@ public static class Program
                 SourceDirectory = sourceDirectory
             };
 
-            Markdown.Convert(preprocessed, renderer, pipeline);
+            _ = Markdown.Convert(preprocessed, renderer, pipeline);
 
             // sectPr обязан быть последним ребёнком body.
             var body = document.MainDocumentPart!.Document!.Body!;

@@ -52,14 +52,14 @@ internal static class ImageSize
             }
 
             var marker = b[i + 1];
-            if (marker is 0xD8 or 0xD9 or 0x01 || marker >= 0xD0 && marker <= 0xD7)
+            if (marker is 0xD8 or 0xD9 or 0x01 or (>= 0xD0 and <= 0xD7))
             {
                 i += 2;
                 continue;
             }
 
             var length = (b[i + 2] << 8) | b[i + 3];
-            if (marker is >= 0xC0 and <= 0xC3 or >= 0xC5 and <= 0xC7 or >= 0xC9 and <= 0xCB or >= 0xCD and <= 0xCF)
+            if (marker is (>= 0xC0 and <= 0xC3) or (>= 0xC5 and <= 0xC7) or (>= 0xC9 and <= 0xCB) or (>= 0xCD and <= 0xCF))
             {
                 var height = (b[i + 5] << 8) | b[i + 6];
                 var width = (b[i + 7] << 8) | b[i + 8];

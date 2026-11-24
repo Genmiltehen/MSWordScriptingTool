@@ -3,14 +3,9 @@ using System.Text;
 namespace Md2Docx.Preprocessor;
 
 /// <summary>Сканирует вход и заменяет @Директивы на их вывод.</summary>
-public sealed class Preprocessor
+public sealed class Preprocessor(DirectiveRegistry registry)
 {
-    private readonly DirectiveRegistry _registry;
-
-    public Preprocessor(DirectiveRegistry registry)
-    {
-        _registry = registry;
-    }
+    private readonly DirectiveRegistry _registry = registry;
 
     public string Process(string input, string sourceDirectory, Config.MappingConfig config)
     {
@@ -22,14 +17,14 @@ public sealed class Preprocessor
         {
             if (input[i] == '@' && TryParse(input, i, out var invocation, out var end))
             {
-                sb.Append(_registry.TryGet(invocation.Name, out var handler)
+                _ = sb.Append(_registry.TryGet(invocation.Name, out var handler)
                     ? handler.Expand(invocation, context)
                     : invocation.Raw);
                 i = end;
                 continue;
             }
 
-            sb.Append(input[i++]);
+            _ = sb.Append(input[i++]);
         }
 
         return sb.ToString();
@@ -65,7 +60,7 @@ public sealed class Preprocessor
 
         var argsStart = ++i;
         var depth = 1;
-        char quote = '\0';
+        var quote = '\0';
 
         while (i < input.Length && depth > 0)
         {
@@ -99,6 +94,8 @@ public sealed class Preprocessor
                     break;
                 case ')':
                     depth--;
+                    break;
+                default:
                     break;
             }
 

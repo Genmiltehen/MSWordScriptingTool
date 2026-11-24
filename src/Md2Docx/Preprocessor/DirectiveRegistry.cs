@@ -7,10 +7,7 @@ public sealed class DirectiveRegistry
 {
     private readonly Dictionary<string, IDirectiveHandler> _handlers = new(StringComparer.OrdinalIgnoreCase);
 
-    public void Register(string name, IDirectiveHandler handler)
-    {
-        _handlers[name] = handler;
-    }
+    public void Register(string name, IDirectiveHandler handler) => _handlers[name] = handler;
 
     public void RegisterBuiltins()
     {
