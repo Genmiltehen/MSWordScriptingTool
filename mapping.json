@@ -1,0 +1,31 @@
+{
+  "template": "word_styles.docx",
+  "preprocessor": {
+    "modules": []
+  },
+  "styles": {
+    "heading1": "О. Глава",
+    "heading2": "О. Подглава",
+    "heading3": "Обычный Текст",
+    "body": "Обычный Текст",
+    "codeBlock": "Код",
+    "inlineCode": "HTML Code",
+    "table": "О. Таблица",
+    "imageCaption": "Рисунок",
+    "link": "Hyperlink"
+  },
+  "rules": {
+    "heading3": {
+      "prefixRegex": "^(\\d+(?:\\.\\d+)*)\\s+(.*)$",
+      "numberBold": true,
+      "numberItalic": true
+    },
+    "bulletList": {
+      "prefix": "– "
+    },
+    "image": {
+      "captionRegex": "^Рисунок\\s+\\d+(?:\\.\\d+)*\\s*[–-]\\s*.*$",
+      "maxWidthCm": 15.0
+    }
+  }
+}

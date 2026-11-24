@@ -1,0 +1,5 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Md2Docx/Md2Docx.csproj" />
+  </Folder>
+</Solution>

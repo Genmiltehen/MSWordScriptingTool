@@ -1,0 +1,4 @@
+public class Sample
+{
+    public int Value { get; set; } = 42;
+}
