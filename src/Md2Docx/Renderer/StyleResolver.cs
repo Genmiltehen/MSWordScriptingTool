@@ -24,10 +24,10 @@ public sealed class StyleResolver
             var name = style.StyleName?.Val?.Value;
             if (!string.IsNullOrEmpty(name))
             {
-                _ = _byName.TryAdd(name, id);
+                _byName.TryAdd(name, id);
             }
 
-            _ = _byName.TryAdd(id, id);
+            _byName.TryAdd(id, id);
         }
     }
 

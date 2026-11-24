@@ -70,7 +70,7 @@ public sealed class DocxRenderer : RendererBase
     {
         if (_paragraphs.Count > 0)
         {
-            _ = _paragraphs.Pop();
+            _paragraphs.Pop();
         }
     }
 

@@ -76,13 +76,13 @@ public sealed class ParseCodeDirective : IDirectiveHandler
 
             if (sb.Length > 0)
             {
-                _ = sb.AppendLine();
-                _ = sb.AppendLine();
+                sb.AppendLine();
+                sb.AppendLine();
             }
 
-            _ = sb.Append(fence).AppendLine(lang);
-            _ = sb.AppendLine(content.TrimEnd());
-            _ = sb.Append(fence);
+            sb.Append(fence).AppendLine(lang);
+            sb.AppendLine(content.TrimEnd());
+            sb.Append(fence);
         }
 
         return sb.ToString();

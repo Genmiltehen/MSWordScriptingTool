@@ -10,7 +10,7 @@
 - DOCX: **DocumentFormat.OpenXml 3.5.1** (Microsoft, MIT, strongly typed).
 - Конфиг: `mapping.json` + `System.Text.Json` (source-generated context).
 - CLI: **System.CommandLine 3.0.0** (вместо ручного парсера аргументов).
-- Качество кода: `EnforceCodeStyleInBuild` + `AnalysisLevel=latest`, правила в `.editorconfig`; сборка проходит без IDE-варнингов, автоисправления — `dotnet format Md2Docx.slnx`.
+- Качество кода: `EnforceCodeStyleInBuild` + `AnalysisLevel=latest`, правила в `.editorconfig`; сборка проходит без IDE-варнингов, автоисправления — `dotnet format Md2Docx.slnx`. IDE0058 отключён сознательно: `_ =` в цепочках методов ухудшает читаемость.
 - HTML-промежуточный слой (HtmlToOpenXml) **не используется**.
 - Word/COM не используется; стиль таблицы создаётся программно в XML.
 - Препроцессор работает «как clang»: входной файл с директивами → DOCX; флаг `-E` → обработанный Markdown в stdout.

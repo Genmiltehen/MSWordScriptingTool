@@ -36,7 +36,7 @@ public sealed class DirectiveInvocation(string name, string argumentsText, strin
                 i++;
             }
 
-            _ = sb.Append(trimmed[i]);
+            sb.Append(trimmed[i]);
         }
 
         return sb.ToString();

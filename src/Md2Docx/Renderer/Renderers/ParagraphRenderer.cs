@@ -12,7 +12,7 @@ public sealed class ParagraphRenderer : MarkdownObjectRenderer<DocxRenderer, Par
         var captionRegex = renderer.Config.Rules.Image.CaptionRegex;
         var isCaption = !string.IsNullOrEmpty(captionRegex) && Regex.IsMatch(text, captionRegex);
 
-        _ = renderer.AddParagraph(isCaption ? "imageCaption" : "body");
+        renderer.AddParagraph(isCaption ? "imageCaption" : "body");
         renderer.WriteChildren(obj.Inline!);
         renderer.PopParagraph();
     }

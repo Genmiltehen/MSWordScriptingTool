@@ -12,6 +12,9 @@ trim_trailing_whitespace = true
 # Показывать все диагностики стиля IDE* при сборке, а не только в IDE.
 dotnet_analyzer_diagnostic.category-Style.severity = warning
 
+# IDE0058 заставляет писать "_ = sb.Append(...)" и портит читаемость цепочек.
+dotnet_diagnostic.IDE0058.severity = none
+
 # Современный стиль кода, принятый в проекте.
 csharp_style_namespace_declarations = file_scoped
 csharp_style_var_for_built_in_types = true

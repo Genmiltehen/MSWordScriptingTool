@@ -17,14 +17,14 @@ public sealed class Preprocessor(DirectiveRegistry registry)
         {
             if (input[i] == '@' && TryParse(input, i, out var invocation, out var end))
             {
-                _ = sb.Append(_registry.TryGet(invocation.Name, out var handler)
+                sb.Append(_registry.TryGet(invocation.Name, out var handler)
                     ? handler.Expand(invocation, context)
                     : invocation.Raw);
                 i = end;
                 continue;
             }
 
-            _ = sb.Append(input[i++]);
+            sb.Append(input[i++]);
         }
 
         return sb.ToString();

@@ -18,10 +18,10 @@ public static class MarkdownTextHelper
             switch (inline)
             {
                 case LiteralInline literal:
-                    _ = sb.Append(literal.Content.ToString());
+                    sb.Append(literal.Content.ToString());
                     break;
                 case ContainerInline nested:
-                    _ = sb.Append(PlainText(nested));
+                    sb.Append(PlainText(nested));
                     break;
                 default:
                     break;

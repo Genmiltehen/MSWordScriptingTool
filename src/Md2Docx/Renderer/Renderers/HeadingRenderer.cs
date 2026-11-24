@@ -15,14 +15,14 @@ public sealed class HeadingRenderer : MarkdownObjectRenderer<DocxRenderer, Headi
         }
 
         var key = obj.Level == 1 ? "heading1" : obj.Level == 2 ? "heading2" : "heading3";
-        _ = renderer.AddParagraph(key);
+        renderer.AddParagraph(key);
         renderer.WriteChildren(obj.Inline!);
         renderer.PopParagraph();
     }
 
     private static void RenderThirdLevel(DocxRenderer renderer, HeadingBlock obj)
     {
-        _ = renderer.AddParagraph("heading3");
+        renderer.AddParagraph("heading3");
         var rule = renderer.Config.Rules.Heading3;
         var text = MarkdownTextHelper.PlainText(obj.Inline);
         var match = string.IsNullOrEmpty(rule.PrefixRegex)
