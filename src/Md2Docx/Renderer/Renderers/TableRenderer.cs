@@ -12,7 +12,9 @@ public sealed class TableRenderer : MarkdownObjectRenderer<DocxRenderer, MdTable
     protected override void Write(DocxRenderer renderer, MdTable obj)
     {
         var table = new Table(
-            new TableProperties(new TableStyle { Val = renderer.StyleId("table") }));
+            new TableProperties(
+                new TableStyle { Val = renderer.StyleId("table") },
+                new TableIndentation { Width = 0, Type = TableWidthUnitValues.Dxa }));
 
         var columnCount = obj.Count > 0 ? ((MdRow)obj[0]).Count : 1;
         var grid = new TableGrid();
