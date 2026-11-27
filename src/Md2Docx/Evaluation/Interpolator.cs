@@ -1,0 +1,166 @@
+using Md2Docx.Language;
+
+namespace Md2Docx.Evaluation;
+
+/// <summary>Рекурсивная подстановка $ по всем строковым значениям аргументов.</summary>
+public static class Interpolator
+{
+    public static DataValue Apply(
+        DataValue value,
+        DataValue root,
+        DiagnosticBag diagnostics,
+        SourcePosition position,
+        string? source)
+    {
+        switch (value)
+        {
+            case StringValue s:
+                return new StringValue(ApplyToString(s.Value, root, diagnostics, position, source));
+            case ArrayValue a:
+                return new ArrayValue(a.Items.Select(i => Apply(i, root, diagnostics, position, source)).ToList());
+            case ObjectValue o:
+                {
+                    var properties = new Dictionary<string, DataValue>(StringComparer.Ordinal);
+                    foreach (var pair in o.Properties)
+                    {
+                        properties[pair.Key] = Apply(pair.Value, root, diagnostics, position, source);
+                    }
+                    return new ObjectValue(properties);
+                }
+            default:
+                return value;
+        }
+    }
+
+    private static string ApplyToString(
+        string text,
+        DataValue root,
+        DiagnosticBag diagnostics,
+        SourcePosition position,
+        string? source)
+    {
+        var sb = new System.Text.StringBuilder();
+        for (var i = 0; i < text.Length;)
+        {
+            if (text[i] != '$')
+            {
+                sb.Append(text[i++]);
+                continue;
+            }
+
+            if (i + 1 < text.Length && text[i + 1] == '$')
+            {
+                sb.Append('$');
+                i += 2;
+                continue;
+            }
+
+            var path = TryReadPath(text, i, out var nextIndex);
+            if (path is null)
+            {
+                sb.Append('$');
+                i++;
+                continue;
+            }
+
+            if (TryResolve(root, path, out var resolved))
+            {
+                sb.Append(resolved is StringValue s
+                    ? s.Value
+                    : DataValueJson.ToCompactJson(resolved));
+            }
+            else
+            {
+                sb.Append(path);
+                diagnostics.Warning($"Не удалось разрешить подстановку «{path}».", position, source);
+            }
+
+            i = nextIndex;
+        }
+
+        return sb.ToString();
+    }
+
+    private static string? TryReadPath(string text, int start, out int nextIndex)
+    {
+        nextIndex = start + 1;
+        var segments = new List<PathSegment>();
+
+        while (nextIndex < text.Length)
+        {
+            if (text[nextIndex] == '.')
+            {
+                var nameStart = nextIndex + 1;
+                var j = nameStart;
+                while (j < text.Length && (char.IsLetterOrDigit(text[j]) || text[j] == '_')) j++;
+                if (j == nameStart) break;
+                segments.Add(new PathSegment(text[nameStart..j], null));
+                nextIndex = j;
+                continue;
+            }
+
+            if (text[nextIndex] == '[')
+            {
+                var indexStart = nextIndex + 1;
+                var j = indexStart;
+                while (j < text.Length && char.IsDigit(text[j])) j++;
+                if (j == indexStart || j >= text.Length || text[j] != ']') break;
+                segments.Add(new PathSegment(null, int.Parse(text[indexStart..j])));
+                nextIndex = j + 1;
+                continue;
+            }
+
+            break;
+        }
+
+        if (segments.Count == 0)
+        {
+            // Сам $ — корень ввода (#OP"string").
+            return "$";
+        }
+
+        return "$" + string.Concat(segments.Select(s => s.Name is not null ? $".{s.Name}" : $"[{s.Index}]"));
+    }
+
+    private static bool TryResolve(DataValue root, string path, out DataValue resolved)
+    {
+        resolved = root;
+        var i = 1;
+        while (i < path.Length)
+        {
+            if (path[i] == '.')
+            {
+                var j = i + 1;
+                while (j < path.Length && path[j] != '[' && path[j] != '.') j++;
+                var name = path[(i + 1)..j];
+                if (resolved is not ObjectValue obj || !obj.Properties.TryGetValue(name, out var next))
+                {
+                    return false;
+                }
+                resolved = next;
+                i = j;
+                continue;
+            }
+
+            if (path[i] == '[')
+            {
+                var j = i + 1;
+                while (j < path.Length && path[j] != ']') j++;
+                var index = int.Parse(path[(i + 1)..j]);
+                if (resolved is not ArrayValue array || index < 0 || index >= array.Items.Count)
+                {
+                    return false;
+                }
+                resolved = array.Items[index];
+                i = j + 1;
+                continue;
+            }
+
+            return false;
+        }
+
+        return true;
+    }
+
+    private sealed record PathSegment(string? Name, int? Index);
+}

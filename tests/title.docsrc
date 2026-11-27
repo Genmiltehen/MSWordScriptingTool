@@ -1,0 +1,33 @@
+// Титульный лист. Подключать: @INCLUDE"title.docsrc"
+// Вызов: @TITLE{"number": "2", "class": "...", "theme": "...", "variant": "13", "tStatus": "доцент", "tNаme": "Асенчик О. Д."}
+// Тело макроса может быть многострочным; заканчивается явным @END.
+#TITLE{
+	"number": "string",
+	"class": "string",
+	"theme": "string",
+	"variant": "string",
+	"tStatus": "string",
+	"tNаme": "string"
+}
+@STYLE{"type": ["center", "bold"], "text": "МИНИСТЕРСТВО ОБРАЗОВАНИЯ РЕСПУБЛИКИ БЕЛАРУСЬ"}
+@BLANK
+@STYLE{"type": ["center", "bold"], "text": "УЧРЕЖДЕНИЕ ОБРАЗОВАНИЯ"}
+@STYLE{"type": ["center", "bold"], "text": "ГОМЕЛЬСКИЙ ГОСУДАРСТВЕННЫЙ ТЕХНИЧЕСКИЙ"}
+@STYLE{"type": ["center", "bold"], "text": "УНИВЕРСИТЕТ ИМЕНИ П. О. СУХОГО"}
+@BLANK"3"
+@STYLE{"type": "title", "text": "Факультет автоматизированных и информационных систем"}
+@BLANK
+@STYLE{"type": "title", "text": "Кафедра «Информационные технологии»"}
+@BLANK"4"
+@STYLE{"type": "title", "text": "ОТЧЁТ ПО ЛАБОРАТОРНОЙ РАБОТЕ №$.number"}
+@BLANK
+@STYLE{"type": "title", "text": "по дисциплине: «$.class»"}
+@STYLE{"type": "title", "text": "на тему: «$.theme»"}
+@BLANK
+@STYLE{"type": "title", "text": "Вариант $.variant"}
+@BLANK"3"
+@STYLE{"type": "titleRight", "text": "Выполнил: студент гр. ИТИ-31\nМорозов А. В."}
+@STYLE{"type": "titleRight", "text": "Принял: $.tStatus\n$.tNаme"}
+@BLANK"3"
+@STYLE{"type": "title", "text": "Гомель 2026"}
+@END

@@ -1,0 +1,147 @@
+using System.Reflection;
+using DocumentFormat.OpenXml.Wordprocessing;
+using Md2Docx.Evaluation;
+using Md2Docx.Language;
+using Md2Docx;
+
+namespace Md2Docx.Configuration;
+
+/// <summary>Загружает встроенные директивы и стили из сборки с атрибутами конфигурации.</summary>
+public static class ConfigLoader
+{
+    public static ConfigRegistry Load(Assembly? assembly = null)
+    {
+        var defaultAssembly = typeof(ConfigLoader).Assembly;
+        var registry = new ConfigRegistry { SourceAssembly = assembly ?? defaultAssembly };
+        var diagnostics = new DiagnosticBag();
+
+        Assembly[] assemblies = assembly is not null && assembly != defaultAssembly
+            ? [defaultAssembly, assembly]
+            : [defaultAssembly];
+
+        foreach (var currentAssembly in assemblies)
+        {
+
+            foreach (var type in GetConfigTypes(currentAssembly))
+            {
+                var instance = CreateInstance(type);
+
+                foreach (var attribute in type.GetCustomAttributes<StyleMappingAttribute>())
+                {
+                    registry.Styles[attribute.Key] = attribute.Style;
+                }
+
+                foreach (var member in type.GetMembers(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static))
+                {
+                    if (member.GetCustomAttribute<StyleMappingAttribute>() is { } styleAttribute)
+                    {
+                        registry.Styles[styleAttribute.Key] = styleAttribute.Style;
+                    }
+                }
+
+                foreach (var initial in type.GetCustomAttributes<InitialDirectiveAttribute>())
+                {
+                    var parseDiagnostics = new DiagnosticBag();
+                    var sourceName = $"config:{type.Name}";
+                    var tokens = new Lexer(initial.Definition, parseDiagnostics, sourceName).Tokenize();
+                    var expressions = new Parser(tokens, parseDiagnostics, sourceName).Parse();
+                    if (parseDiagnostics.HasErrors)
+                    {
+                        throw new InvalidOperationException(
+                            string.Join(Environment.NewLine, parseDiagnostics.Items.Select(d => d.ToString())));
+                    }
+                    registry.InitialDefinitions.AddRange(expressions.OfType<DefineExpression>());
+                }
+
+                foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static))
+                {
+                    if (method.GetCustomAttribute<DirectiveAttribute>() is { } directive)
+                    {
+                        var signature = directive.Signature is null
+                            ? new SignatureValue("any")
+                            : SignatureParser.FromJsonText(
+                                directive.Signature,
+                                diagnostics,
+                                SourcePosition.Start)
+                              ?? new SignatureValue("any");
+
+                        var target = method.IsStatic ? null : instance;
+                        if (target is null && !method.IsStatic)
+                        {
+                            throw new InvalidOperationException(
+                                $"Директива «{directive.Name}» объявлена в нестатическом классе без конструктора по умолчанию.");
+                        }
+                        registry.Directives.Add(new DirectiveRegistration(
+                            directive.Name,
+                            signature,
+                            (ctx, arg) => method.Invoke(target, [ctx, arg])));
+                    }
+
+                    if (method.GetCustomAttribute<StyleProviderAttribute>() is not null)
+                    {
+                        var target = method.IsStatic ? null : instance;
+                        var result = method.Invoke(target, null);
+                        var styles = result switch
+                        {
+                            Style single => [single],
+                            IEnumerable<Style> many => many,
+                            null => [],
+                            _ => throw new InvalidOperationException(
+                                $"StyleProvider «{method.Name}» должен возвращать Style или IEnumerable<Style>.")
+                        };
+                        foreach (var style in styles)
+                        {
+                            if (string.IsNullOrWhiteSpace(style.StyleId?.Value))
+                            {
+                                throw new InvalidOperationException(
+                                    $"StyleProvider «{method.Name}» вернул стиль без StyleId.");
+                            }
+                            registry.StyleDefinitions[style.StyleId.Value!] = style;
+                        }
+                    }
+
+                    if (method.GetCustomAttribute<TextHandlerAttribute>() is not null)
+                    {
+                        var target = method.IsStatic ? null : instance;
+                        if (target is null && !method.IsStatic)
+                        {
+                            throw new InvalidOperationException(
+                                "TextHandler объявлен в нестатическом классе без конструктора по умолчанию.");
+                        }
+                        registry.TextHandlers.Add((run, ctx) =>
+                            (TextRun)(method.Invoke(target, [run, ctx])
+                                      ?? throw new InvalidOperationException("TextHandler вернул null.")));
+                    }
+                }
+            }
+        }
+
+
+        return registry;
+    }
+
+    private static IEnumerable<Type> GetConfigTypes(Assembly assembly)
+    {
+        IEnumerable<Type> types;
+        try
+        {
+            types = assembly.GetTypes();
+        }
+        catch (ReflectionTypeLoadException ex)
+        {
+            types = ex.Types.Where(t => t is not null).Cast<Type>();
+        }
+
+        return types.Where(t => t.GetCustomAttribute<DocsrcConfigAttribute>() is not null);
+    }
+
+    private static object? CreateInstance(Type type)
+    {
+        if (type.IsAbstract && type.IsSealed)
+        {
+            return null; // статический класс
+        }
+        return Activator.CreateInstance(type)
+               ?? throw new InvalidOperationException($"Не удалось создать экземпляр конфига {type.FullName}.");
+    }
+}
