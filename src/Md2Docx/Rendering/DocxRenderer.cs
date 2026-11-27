@@ -13,6 +13,13 @@ namespace Md2Docx.Rendering;
 /// <summary>Преобразует промежуточную модель документа в новый DOCX без шаблона.</summary>
 public static class DocxRenderer
 {
+    private const int PageWidthTwips = 11906;
+    private const int TopMarginTwips = 2 * 567;
+    private const int BottomMarginTwips = 2 * 567;
+    private const int LeftMarginTwips = 3 * 567;
+    private const int RightMarginTwips = 1 * 567;
+    private const int ContentWidthTwips = PageWidthTwips - LeftMarginTwips - RightMarginTwips;
+
     public static void Render(
         DocumentModel model,
         string outputPath,
@@ -47,19 +54,14 @@ public static class DocxRenderer
         var body = part.Document.Body!;
 
         // Поля макета: слева 3 см, справа 1 см, сверху и снизу по 2 см (1 см = 567 twips).
-        const int topMargin = 2 * 567;
-        const int bottomMargin = 2 * 567;
-        const int leftMargin = 3 * 567;
-        const int rightMargin = 1 * 567;
-
         body.Append(new SectionProperties(
-            new PageSize { Width = 11906, Height = 16838 },
+            new PageSize { Width = PageWidthTwips, Height = 16838 },
             new PageMargin
             {
-                Top = topMargin,
-                Right = rightMargin,
-                Bottom = bottomMargin,
-                Left = leftMargin,
+                Top = TopMarginTwips,
+                Right = RightMarginTwips,
+                Bottom = BottomMarginTwips,
+                Left = LeftMarginTwips,
                 Header = 720,
                 Footer = 720,
                 Gutter = 0
@@ -113,6 +115,9 @@ public static class DocxRenderer
                     break;
                 case PageBreakBlock:
                     WritePageBreak();
+                    break;
+                case TableBlock table:
+                    WriteTable(table);
                     break;
             }
         }
@@ -179,6 +184,116 @@ public static class DocxRenderer
             _part.Document!.Body!.Append(paragraph);
         }
 
+        private void WriteTable(TableBlock block)
+        {
+            var table = new Table();
+
+            var tableProperties = new TableProperties();
+            var styleId = ResolveStyle(block.StyleKey ?? "table");
+            if (styleId is not null)
+            {
+                tableProperties.Append(new TableStyle { Val = styleId });
+            }
+            tableProperties.Append(
+                new TableWidth { Type = TableWidthUnitValues.Pct, Width = "5000" },
+                new TableLayout { Type = TableLayoutValues.Fixed });
+            table.Append(tableProperties);
+
+            var widths = ResolveColumnWidths(block.ColumnWidthPercent);
+            table.Append(new TableGrid(
+                widths.Select(width => new GridColumn { Width = width.ToString(System.Globalization.CultureInfo.InvariantCulture) })));
+
+            foreach (var row in block.Rows)
+            {
+                var tableRow = new TableRow();
+                if (row.Cells.Count > 0 && row.Cells[0].IsHeader)
+                {
+                    tableRow.Append(new TableRowProperties(new TableHeader()));
+                }
+
+                var column = 0;
+                foreach (var cell in row.Cells)
+                {
+                    var width = 0;
+                    for (var i = column; i < Math.Min(column + cell.ColumnSpan, widths.Count); i++)
+                    {
+                        width += widths[i];
+                    }
+
+                    var tableCell = new TableCell();
+                    var cellProperties = new TableCellProperties(
+                        new TableCellWidth
+                        {
+                            Type = TableWidthUnitValues.Dxa,
+                            Width = width.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                        });
+                    if (cell.ColumnSpan > 1)
+                    {
+                        cellProperties.Append(new GridSpan { Val = cell.ColumnSpan });
+                    }
+                    if (cell.IsVerticalContinuation)
+                    {
+                        cellProperties.Append(new VerticalMerge());
+                    }
+                    else if (cell.RowSpan > 1)
+                    {
+                        cellProperties.Append(new VerticalMerge { Val = MergedCellValues.Restart });
+                    }
+                    tableCell.Append(cellProperties);
+
+                    var paragraph = NewParagraph(cell.IsHeader ? "tableHeader" : "tableCell");
+                    if (cell.Alignment is { } alignment)
+                    {
+                        paragraph.GetFirstChild<ParagraphProperties>()!.Append(
+                            new Justification { Val = alignment switch
+                            {
+                                TableCellAlignment.Left => JustificationValues.Left,
+                                TableCellAlignment.Center => JustificationValues.Center,
+                                TableCellAlignment.Right => JustificationValues.Right,
+                                _ => JustificationValues.Both
+                            }});
+                    }
+                    if (!cell.IsVerticalContinuation)
+                    {
+                        foreach (var run in cell.Runs)
+                        {
+                            paragraph.Append(BuildRun(run));
+                        }
+                    }
+                    tableCell.Append(paragraph);
+                    tableRow.Append(tableCell);
+                    column += cell.ColumnSpan;
+                }
+
+                table.Append(tableRow);
+            }
+
+            var body = _part.Document!.Body!;
+            body.Append(table);
+            // Таблица не должна быть последним блоком перед sectPr.
+            body.Append(new Paragraph());
+        }
+
+        private static List<int> ResolveColumnWidths(IReadOnlyList<int> percents)
+        {
+            if (percents.Count == 0) return [ContentWidthTwips];
+
+            var total = percents.Sum();
+            if (total <= 0)
+            {
+                var equal = ContentWidthTwips / percents.Count;
+                var widths = Enumerable.Repeat(equal, percents.Count).ToList();
+                widths[^1] += ContentWidthTwips - widths.Sum();
+                return widths;
+            }
+
+            var result = percents
+                .Select(percent => (int)Math.Round((double)ContentWidthTwips * percent / total))
+                .ToList();
+            result[^1] += ContentWidthTwips - result.Sum();
+            return result;
+        }
+
         private void WritePageBreak() =>
             _part.Document!.Body!.Append(new Paragraph(new Run(new Break { Type = BreakValues.Page })));
 
@@ -211,13 +326,24 @@ public static class DocxRenderer
 
         private static Run BuildRun(TextRun run)
         {
+            // Порядок детей w:rPr важен для валидатора OpenXML.
             var properties = new RunProperties();
             if (run.Bold) properties.Append(new Bold());
             if (run.Italic) properties.Append(new Italic());
+            if (run.StrikeThrough) properties.Append(new Strike());
+            if (run.Underline) properties.Append(new Underline { Val = UnderlineValues.Single });
 
-            return new Run(
-                properties,
-                new Text(run.Text) { Space = SpaceProcessingModeValues.Preserve });
+            var result = new Run(properties);
+            var lines = run.Text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+            for (var i = 0; i < lines.Length; i++)
+            {
+                if (i > 0) result.Append(new Break());
+                if (lines[i].Length > 0)
+                {
+                    result.Append(new Text(lines[i]) { Space = SpaceProcessingModeValues.Preserve });
+                }
+            }
+            return result;
         }
 
         private static Drawing BuildDrawing(string relationshipId, long width, long height, string name, uint id)

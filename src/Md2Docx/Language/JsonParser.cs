@@ -19,7 +19,9 @@ public static class JsonParser
         DiagnosticBag diagnostics,
         SourcePosition position,
         string? source,
-        JsonParseMode mode = JsonParseMode.Arguments)
+        JsonParseMode mode = JsonParseMode.Arguments,
+        int length = 0,
+        string? code = null)
     {
         if (string.IsNullOrWhiteSpace(raw))
         {
@@ -38,13 +40,13 @@ public static class JsonParser
         }
         catch (JsonException ex)
         {
-            diagnostics.Error($"Некорректный JSON: {ex.Message}", position, source);
+            diagnostics.Error($"Некорректный JSON: {ex.Message}", position, source, length, code ?? "docsrc.invalid-json");
             return null;
         }
 
         using (document)
         {
-            return Convert(document.RootElement, diagnostics, position, source, mode, "root");
+            return Convert(document.RootElement, diagnostics, position, source, mode, "root", length, code);
         }
     }
 
@@ -138,7 +140,9 @@ public static class JsonParser
         SourcePosition position,
         string? source,
         JsonParseMode mode,
-        string path)
+        string path,
+        int length,
+        string? code)
     {
         switch (element.ValueKind)
         {
@@ -150,7 +154,7 @@ public static class JsonParser
                     var index = 0;
                     foreach (var child in element.EnumerateArray())
                     {
-                        var converted = Convert(child, diagnostics, position, source, mode, $"{path}[{index}]");
+                        var converted = Convert(child, diagnostics, position, source, mode, $"{path}[{index}]", length, code);
                         if (converted is null) return null;
                         items.Add(converted);
                         index++;
@@ -162,7 +166,7 @@ public static class JsonParser
                     var properties = new Dictionary<string, DataValue>(StringComparer.Ordinal);
                     foreach (var property in element.EnumerateObject())
                     {
-                        var converted = Convert(property.Value, diagnostics, position, source, mode, $"{path}.{property.Name}");
+                        var converted = Convert(property.Value, diagnostics, position, source, mode, $"{path}.{property.Name}", length, code);
                         if (converted is null) return null;
                         properties[property.Name] = converted;
                     }
@@ -179,10 +183,12 @@ public static class JsonParser
                 diagnostics.Error(
                     $"Неподдерживаемый тип JSON в аргументе ({element.ValueKind}) по пути {path}. Используйте строку, массив или объект.",
                     position,
-                    source);
+                    source,
+                    length,
+                    code ?? "docsrc.unsupported-json-type");
                 return null;
             default:
-                diagnostics.Error($"Неподдерживаемый JSON по пути {path}.", position, source);
+                diagnostics.Error($"Неподдерживаемый JSON по пути {path}.", position, source, length, code ?? "docsrc.invalid-json");
                 return null;
         }
     }

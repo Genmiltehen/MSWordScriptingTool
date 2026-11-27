@@ -71,10 +71,24 @@ public static class ConfigLoader
                             throw new InvalidOperationException(
                                 $"Директива «{directive.Name}» объявлена в нестатическом классе без конструктора по умолчанию.");
                         }
+                        var parameters = method.GetParameters();
+                        Func<BuilderContext, DataValue, bool, InlineTextStyle?, object?> handler = parameters.Length switch
+                        {
+                            2 => (ctx, arg, _, _) => method.Invoke(target, [ctx, arg]),
+                            3 when parameters[2].ParameterType == typeof(bool) =>
+                                (ctx, arg, inline, _) => method.Invoke(target, [ctx, arg, inline]),
+                            4 when parameters[2].ParameterType == typeof(bool)
+                                   && parameters[3].ParameterType == typeof(InlineTextStyle) =>
+                                (ctx, arg, inline, style) => method.Invoke(target, [ctx, arg, inline, style]),
+                            _ => throw new InvalidOperationException(
+                                $"Директива «{directive.Name}» должна принимать (BuilderContext, DataValue), "
+                                + "(BuilderContext, DataValue, bool inline) "
+                                + "или (BuilderContext, DataValue, bool inline, InlineTextStyle? style).")
+                        };
                         registry.Directives.Add(new DirectiveRegistration(
                             directive.Name,
                             signature,
-                            (ctx, arg) => method.Invoke(target, [ctx, arg])));
+                            handler));
                     }
 
                     if (method.GetCustomAttribute<StyleProviderAttribute>() is not null)

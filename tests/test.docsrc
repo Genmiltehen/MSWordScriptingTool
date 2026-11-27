@@ -1,0 +1,7 @@
+@INCLUDE"lib.docsrc"
+
+#PARSE_CODE_FE{"files": ["string", "..."], "caption": "string"} @FOREACH{"list": "$.files", "dir": "CODE_FILE", "map": {"file": "#", "caption": "$.caption"}}
+
+
+
+@PARSE_CODE_FE{"files": ["sample.code"], "caption": "тест"}

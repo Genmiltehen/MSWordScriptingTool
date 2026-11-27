@@ -1,0 +1,82 @@
+{
+  "name": "docsrc-language-support",
+  "displayName": "docsrc Language Support",
+  "description": "Диагностики, автодополнение, навигация и подсветка для .docsrc",
+  "version": "0.1.0",
+  "publisher": "local",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.91.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "main": "./out/extension.js",
+  "activationEvents": [
+    "onLanguage:docsrc"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "docsrc",
+        "aliases": [
+          "docsrc"
+        ],
+        "extensions": [
+          ".docsrc"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "docsrc",
+        "scopeName": "source.docsrc",
+        "path": "./syntaxes/docsrc.tmLanguage.json"
+      }
+    ],
+    "configuration": {
+      "title": "docsrc",
+      "properties": {
+        "docsrc.languageServer.dotnetPath": {
+          "type": "string",
+          "default": "dotnet",
+          "description": "Путь к исполняемому файлу dotnet."
+        },
+        "docsrc.languageServer.path": {
+          "type": "string",
+          "default": "",
+          "description": "Путь к Md2Docx.Lsp.dll. По умолчанию используется сборка из репозитория или server/Md2Docx.Lsp.dll внутри расширения."
+        },
+        "docsrc.languageServer.configAssembly": {
+          "type": "string",
+          "default": "",
+          "description": "Необязательная DLL конфигурации с пользовательскими директивами и стилями."
+        },
+        "docsrc.languageServer.enableLogging": {
+          "type": "boolean",
+          "default": false,
+          "description": "Писать отладочные сообщения сервера в Output-канал."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile && npm run build:server",
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "build:server": "dotnet publish ../src/Md2Docx.Lsp/Md2Docx.Lsp.csproj -c Release -o ./server --nologo",
+    "package": "npx --no-install vsce package --allow-missing-repository --out docsrc-language-support.vsix",
+    "install:local": "npm run package && code --install-extension docsrc-language-support.vsix --force",
+    "update:lsp": "pwsh -NoProfile -ExecutionPolicy Bypass -File ./update-lsp.ps1"
+  },
+  "dependencies": {
+    "vscode-languageclient": "^12.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.17.0",
+    "@types/vscode": "^1.91.0",
+    "@vscode/vsce": "^3.2.2",
+    "typescript": "^5.6.3"
+  }
+}

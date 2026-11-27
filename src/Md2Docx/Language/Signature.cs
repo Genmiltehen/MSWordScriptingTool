@@ -79,7 +79,8 @@ public static class SignatureValidator
         SignatureNode signature,
         DiagnosticBag diagnostics,
         SourcePosition position,
-        string? source)
+        string? source,
+        int length = 0)
     {
         switch (signature)
         {
@@ -90,19 +91,24 @@ public static class SignatureValidator
                     {
                         continue;
                     }
-                    diagnostics.Warning($"Неизвестный тип «{part}» в сигнатуре: валидатор всегда вернёт false.", position, source);
+                    diagnostics.Warning(
+                        $"Неизвестный тип «{part}» в сигнатуре: валидатор всегда вернёт false.",
+                        position,
+                        source,
+                        length,
+                        "docsrc.unknown-signature-type");
                 }
                 break;
             case SignatureArray array:
                 foreach (var item in array.Items)
                 {
-                    CheckSignature(item, diagnostics, position, source);
+                    CheckSignature(item, diagnostics, position, source, length);
                 }
                 break;
             case SignatureObject obj:
                 foreach (var item in obj.Properties.Values)
                 {
-                    CheckSignature(item, diagnostics, position, source);
+                    CheckSignature(item, diagnostics, position, source, length);
                 }
                 break;
         }

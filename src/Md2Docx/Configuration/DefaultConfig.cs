@@ -18,6 +18,9 @@ namespace Md2Docx.Configuration;
 [StyleMapping("title", "Title")]
 [StyleMapping("titleBold", "TitleBold")]
 [StyleMapping("titleRight", "TitleRight")]
+[StyleMapping("table", "DocsrcTable")]
+[StyleMapping("tableCell", "DocsrcTableCell")]
+[StyleMapping("tableHeader", "DocsrcTableHeader")]
 public static class DefaultConfig
 {
     // Стили задаются явно через Open XML: шаблонный DOCX больше не используется.
@@ -116,6 +119,36 @@ public static class DefaultConfig
                 new StyleParagraphProperties(
                     new Indentation { Left = "5670", FirstLine = "0" },
                     new Justification { Val = JustificationValues.Left }));
+
+        // Таблица: стиль задаётся meta.style = "table", ячейки — отдельными
+        // абзацными стилями без отступа первой строки (Normal даёт 1.25 см).
+        yield return new Style
+        {
+            Type = StyleValues.Table,
+            StyleId = "DocsrcTable",
+            CustomStyle = true
+        }
+        .With(
+            new StyleName { Val = "О. Таблица" },
+            new StyleTableProperties(
+                new TableBorders(
+                    new TopBorder { Val = BorderValues.Single, Size = 4, Space = 0, Color = "000000" },
+                    new LeftBorder { Val = BorderValues.Single, Size = 4, Space = 0, Color = "000000" },
+                    new BottomBorder { Val = BorderValues.Single, Size = 4, Space = 0, Color = "000000" },
+                    new RightBorder { Val = BorderValues.Single, Size = 4, Space = 0, Color = "000000" },
+                    new InsideHorizontalBorder { Val = BorderValues.Single, Size = 4, Space = 0, Color = "000000" },
+                    new InsideVerticalBorder { Val = BorderValues.Single, Size = 4, Space = 0, Color = "000000" })));
+
+        yield return ParagraphStyle("DocsrcTableCell", "О. Ячейка таблицы", "Normal")
+            .With(
+                new StyleParagraphProperties(
+                    new Indentation { Left = "0", FirstLine = "0" },
+                    new Justification { Val = JustificationValues.Both }));
+
+        yield return ParagraphStyle("DocsrcTableHeader", "О. Заголовок таблицы", "DocsrcTableCell")
+            .With(
+                new StyleParagraphProperties(new Justification { Val = JustificationValues.Center }),
+                new StyleRunProperties(new Bold()));
     }
 
     private static Style ParagraphStyle(string id, string name, string basedOn) =>
@@ -146,44 +179,8 @@ public static class DefaultConfig
             && obj.Properties.TryGetValue("path", out var pathValue)
             && pathValue is StringValue path) return path.Value;
 
-        context.Diagnostics.Warning("Ожидался путь (строка или объект с полем path).", SourcePosition.Start);
+        context.Diagnostics.Warning("Ожидался путь (строка или объект с полем path).", context.CurrentPosition, null, context.CurrentLength);
         return string.Empty;
-    }
-
-    private static string NextHeadingNumber(BuilderContext context, int level)
-    {
-        string number;
-        switch (level)
-        {
-            case 1:
-                context.ChapterNumber++;
-                context.SectionNumber = 0;
-                context.SubsectionNumber = 0;
-                number = $"{context.ChapterNumber}.";
-                break;
-            case 2:
-                context.SectionNumber++;
-                context.SubsectionNumber = 0;
-                if (context.ChapterNumber == 0)
-                {
-                    context.Diagnostics.Warning(
-                        "H2 выведен до H1: невозможное нумерование 0.X.",
-                        SourcePosition.Start);
-                }
-                number = $"{context.ChapterNumber}.{context.SectionNumber}";
-                break;
-            default:
-                context.SubsectionNumber++;
-                if (context.ChapterNumber == 0 || context.SectionNumber == 0)
-                {
-                    context.Diagnostics.Warning(
-                        "H3 выведен до H1/H2: невозможное нумерование 0.0.X.",
-                        SourcePosition.Start);
-                }
-                number = $"{context.ChapterNumber}.{context.SectionNumber}.{context.SubsectionNumber}";
-                break;
-        }
-        return number;
     }
 
     [Directive("INCLUDE", "\"string\"")]
@@ -191,7 +188,7 @@ public static class DefaultConfig
     {
         if (argument is not StringValue path)
         {
-            context.Diagnostics.Warning("INCLUDE ожидает путь (строку).", SourcePosition.Start);
+            context.Diagnostics.Warning("INCLUDE ожидает путь (строку).", context.CurrentPosition, null, context.CurrentLength);
             return;
         }
         context.EvaluateInclude(path.Value);
@@ -210,6 +207,45 @@ public static class DefaultConfig
         // В документ ничего не добавляет.
     }
 
+    // Маркер склейки в теле макроса. Парсер поглощает его и переключает Inline
+    // у последующих вызовов; аргумент задаёт стиль склеиваемого абзаца:
+    // [] — обычный body, "caption" — стиль абзаца,
+    // ["caption", "bold"] — стиль абзаца + модификаторы текста.
+    // Вне определения директива только проверяет аргумент и ничего не добавляет.
+    [Directive("JOIN", "[]")]
+    public static void Join(BuilderContext context, DataValue argument) =>
+        InlineStyleResolver.Resolve(argument, context);
+
+    [Directive("JOIN", "\"string\"")]
+    public static void JoinStyle(BuilderContext context, DataValue argument) =>
+        InlineStyleResolver.Resolve(argument, context);
+
+    [Directive("JOIN", "[\"string\", \"...\"]")]
+    public static void JoinComposed(BuilderContext context, DataValue argument) =>
+        InlineStyleResolver.Resolve(argument, context);
+
+    // Обратно совместимый псевдоним старого имени.
+    [Directive("CAT", "[]")]
+    public static void Cat(BuilderContext context, DataValue argument) =>
+        Join(context, argument);
+
+    // Мета-директива: Evaluator перехватывает её до обычного разрешения и
+    // последовательно вызывает директиву dir с каждым элементом list.
+    // Без map элемент передаётся как весь аргумент вызова.
+    [Directive("FOREACH", "{\"list\": \"string|array\", \"dir\": \"string\"}")]
+    public static void ForEach(BuilderContext context, DataValue argument)
+    {
+        // Реальная работа выполняется в Evaluator.EvaluateForEach.
+    }
+
+    // С map для каждого элемента собирается объект: "#" — сам элемент,
+    // "#.field" — поле элемента; "$" по-прежнему ссылается на корень #-макроса.
+    [Directive("FOREACH", "{\"list\": \"string|array\", \"dir\": \"string\", \"map\": \"object\"}")]
+    public static void ForEachMapped(BuilderContext context, DataValue argument)
+    {
+        // Реальная работа выполняется в Evaluator.EvaluateForEach.
+    }
+
     [Directive("BLANK", "[]")]
     public static void Blank(BuilderContext context, DataValue argument) => context.Document.Add(new ParagraphBlock([]));
 
@@ -221,7 +257,7 @@ public static class DefaultConfig
             || !int.TryParse(countValue.Value, out var count)
             || count < 0)
         {
-            context.Diagnostics.Warning("BLANK ожидает неотрицательное целое число повторов.", SourcePosition.Start);
+            context.Diagnostics.Warning("BLANK ожидает неотрицательное целое число повторов.", context.CurrentPosition, null, context.CurrentLength);
             return;
         }
 
@@ -231,29 +267,15 @@ public static class DefaultConfig
         }
     }
 
-    [Directive("B", "\"string\"")]
-    public static void Bold(BuilderContext context, DataValue argument) => context.Document.AppendInline(
-            BuiltinActions.CreateRuns(context, BuiltinActions.AsString(argument), bold: true));
-
-    [Directive("I", "\"string\"")]
-    public static void Italic(BuilderContext context, DataValue argument) => context.Document.AppendInline(
-            BuiltinActions.CreateRuns(context, BuiltinActions.AsString(argument), italic: true));
-
-    [Directive("BI", "\"string\"")]
-    public static void BoldItalic(BuilderContext context, DataValue argument) => context.Document.AppendInline(
-            BuiltinActions.CreateRuns(context, BuiltinActions.AsString(argument), bold: true, italic: true));
-
     [Directive("UL", "[\"string|^\",\"...\"]")]
     public static void Ul(BuilderContext context, DataValue argument)
     {
         if (argument is not ArrayValue array)
         {
-            context.Diagnostics.Warning("UL ожидает массив строк.", SourcePosition.Start);
+            context.Diagnostics.Warning("UL ожидает массив строк.", context.CurrentPosition, null, context.CurrentLength);
             return;
         }
-        context.Document.Add(new ListBlock(
-            array.Items.Select(BuiltinActions.AsString).ToList(),
-            context.Options.BulletPrefix));
+        context.Document.Add(new ListBlock([.. array.Items.Select(BuiltinActions.AsString)], context.Options.BulletPrefix));
     }
 
     [Directive("IMAGE", "\"string|object\"")]
@@ -263,9 +285,9 @@ public static class DefaultConfig
         if (string.IsNullOrEmpty(path)) return;
 
         var full = context.ResolvePath(path);
-        if (!File.Exists(full))
+        if (!context.FileExists(full))
         {
-            context.Diagnostics.Warning($"Изображение не найдено: {full}", SourcePosition.Start);
+            context.Diagnostics.Warning($"Изображение не найдено: {full}", context.CurrentPosition, null, context.CurrentLength);
             return;
         }
         context.Document.Add(new ImageBlock(full));
@@ -276,16 +298,16 @@ public static class DefaultConfig
     {
         if (argument is not StringValue path)
         {
-            context.Diagnostics.Warning("CODE ожидает путь (строку).", SourcePosition.Start);
+            context.Diagnostics.Warning("CODE ожидает путь (строку).", context.CurrentPosition, null, context.CurrentLength);
             return;
         }
         var full = context.ResolvePath(path.Value);
-        if (!File.Exists(full))
+        if (!context.FileExists(full))
         {
-            context.Diagnostics.Warning($"Файл кода не найден: {full}", SourcePosition.Start);
+            context.Diagnostics.Warning($"Файл кода не найден: {full}", context.CurrentPosition, null, context.CurrentLength);
             return;
         }
-        context.Document.Add(new CodeBlock(File.ReadAllText(full)));
+        context.Document.Add(new CodeBlock(context.ReadFileText(full)));
     }
 
     [Directive("NEWPAGE", "[]")]
@@ -298,15 +320,14 @@ public static class DefaultConfig
     public static void H1(BuilderContext context, DataValue argument)
     {
         NewPage(context, argument);
+        context.AdvanceChapter();
 
         var title = BuiltinActions.AsString(argument);
         Style(context, new ObjectValue(new Dictionary<string, DataValue>
         {
             ["type"] = new StringValue("heading1"),
-            ["text"] = $"{NextHeadingNumber(context, 1)} {title}"
+            ["text"] = $"{context.GetHeadingNumber(1)} {title}"
         }));
-
-        Blank(context, argument);
     }
 
     [Directive("H2", "\"string\"")]
@@ -314,11 +335,12 @@ public static class DefaultConfig
     {
         Blank(context, argument);
 
+        context.AdvanceSection();
         var title = BuiltinActions.AsString(argument);
         Style(context, new ObjectValue(new Dictionary<string, DataValue>
         {
             ["type"] = new StringValue("heading2"),
-            ["text"] = $"{NextHeadingNumber(context, 2)} {title}"
+            ["text"] = $"{context.GetHeadingNumber(2)} {title}"
         }));
 
         Blank(context, argument);
@@ -327,13 +349,11 @@ public static class DefaultConfig
     [Directive("H3", "\"string\"")]
     public static void H3(BuilderContext context, DataValue argument)
     {
-        var title = BuiltinActions.AsString(argument);
+        context.AdvanceSubsection();
 
-        // *1.2.3* подподглава: номер курсивом, остальное — обычный абзац, одна строка.
-        var number = NextHeadingNumber(context, 3);
-        var runs = BuiltinActions.CreateRuns(context, number, italic: true);
-        runs.AddRange(BuiltinActions.CreateRuns(context, " " + title));
-        context.Document.Add(new ParagraphBlock(runs, "body"));
+        var title = BuiltinActions.AsString(argument);
+        var number = context.GetHeadingNumber(3);
+        Text(context, new StringValue($"&BI[{number}] {title}"));
     }
 
     [Directive("STYLE", "{\"type\": \"string\", \"text\": \"string\"}")]
@@ -341,7 +361,7 @@ public static class DefaultConfig
     {
         if (argument is not ObjectValue obj)
         {
-            context.Diagnostics.Warning("STYLE ожидает объект { type, text }.", SourcePosition.Start);
+            context.Diagnostics.Warning("STYLE ожидает объект { type, text }.", context.CurrentPosition, null, context.CurrentLength);
             return;
         }
 
@@ -362,56 +382,21 @@ public static class DefaultConfig
         {
             context.Diagnostics.Warning(
                 "STYLE с массивом ожидает {\"type\": [\"стиль\", ...], \"text\": \"...\"}.",
-                SourcePosition.Start);
+                context.CurrentPosition, null, context.CurrentLength);
             return;
         }
 
         var text = obj.Properties.TryGetValue("text", out var x) ? BuiltinActions.AsString(x) : string.Empty;
-        var styleKey = BuiltinActions.AsString(types.Items[0]);
-        var bold = false;
-        var italic = false;
+        var style = InlineStyleResolver.Resolve(types, context) ?? new InlineTextStyle("body");
 
-        for (var i = 1; i < types.Items.Count; i++)
-        {
-            var modifier = BuiltinActions.AsString(types.Items[i]);
-            switch (modifier)
-            {
-                case "bold":
-                case "b":
-                    bold = true;
-                    break;
-                case "italic":
-                case "i":
-                    italic = true;
-                    break;
-                case "bi":
-                    bold = true;
-                    italic = true;
-                    break;
-                default:
-                    if (context.Options.Styles.TryGetValue(modifier, out var modifierStyleId)
-                        && context.Options.StyleDefinitions.TryGetValue(modifierStyleId, out var modifierStyle))
-                    {
-                        var runProperties = modifierStyle.GetFirstChild<StyleRunProperties>();
-                        if (runProperties?.GetFirstChild<Bold>() is not null) bold = true;
-                        if (runProperties?.GetFirstChild<Italic>() is not null) italic = true;
-                    }
-                    else
-                    {
-                        context.Diagnostics.Warning($"Неизвестный модификатор стиля «{modifier}».", SourcePosition.Start);
-                    }
-                    break;
-            }
-        }
-
-        AddStyledText(context, styleKey, text, bold, italic);
+        AddStyledText(context, style.StyleKey ?? "body", text, style.Bold, style.Italic);
     }
 
     private static void AddStyledText(BuilderContext context, string styleKey, string text, bool bold, bool italic)
     {
         if (!context.Options.Styles.ContainsKey(styleKey))
         {
-            context.Diagnostics.Warning($"Неизвестный тип стиля «{styleKey}».", SourcePosition.Start);
+            context.Diagnostics.Warning($"Неизвестный тип стиля «{styleKey}».", context.CurrentPosition, null, context.CurrentLength);
         }
 
         foreach (var line in text.Replace("\r\n", "\n").Split('\n'))
@@ -423,10 +408,126 @@ public static class DefaultConfig
     }
 
     [Directive("TEXT", "\"string\"")]
-    public static void Text(BuilderContext context, DataValue argument) => context.Document.Add(new ParagraphBlock(
-            BuiltinActions.CreateRuns(context, BuiltinActions.AsString(argument)),
-            "body"));
+    public static void Text(
+        BuilderContext context,
+        DataValue argument,
+        bool inline = false,
+        InlineTextStyle? style = null)
+    {
+        var text = BuiltinActions.AsString(argument).Replace("\r\n", "\n").Replace('\r', '\n');
 
+        if (inline)
+        {
+            // Пробел или перенос между директивами остаётся внутри абзаца.
+            // \n внутри run'а рендерится как <w:br/>, а не как новый ParagraphBlock.
+            var runs = BuiltinActions.CreateRuns(context, text, style?.Bold ?? false, style?.Italic ?? false);
+            var styleKey = style?.StyleKey ?? "body";
+
+            if (context.ForceNextInlineParagraph)
+            {
+                context.Document.Add(new ParagraphBlock(runs, styleKey));
+                context.ForceNextInlineParagraph = false;
+            }
+            else
+            {
+                context.Document.AppendInline(runs, styleKey);
+            }
+            return;
+        }
+
+        foreach (var line in text.Split('\n'))
+        {
+            context.Document.Add(new ParagraphBlock(
+                BuiltinActions.CreateRuns(context, line),
+                "body"));
+        }
+    }
+
+    /// <summary>
+    /// @TABLE{"header": [...], "rows": [[...], ...], "meta": {"style": "table"}}
+    /// header: строка или объект {"text": "...", "width": "вес"}.
+    /// Ячейка — строка или объект {"text": "...", "meta": {"colSpan": "2", ...}}.
+    /// </summary>
+    [Directive("TABLE", "{\"header\": [\"string|object\", \"...\"], \"rows\": [[\"string|object\", \"...\"], \"...\"], \"meta\": \"object\"}")]
+    public static void Table(BuilderContext context, DataValue argument)
+    {
+        var block = TableModelBuilder.Build(argument, context);
+        if (block is not null)
+        {
+            context.Document.Add(block);
+        }
+    }
+
+    [Directive("PEEK_ID", "\"string\"")]
+    public static void PeekId(BuilderContext context, DataValue argument, bool inline, InlineTextStyle? style)
+    {
+        var type = ReferenceType(context, argument, "PEEK_ID");
+        if (type is null) return;
+        Text(context, new StringValue(context.PeekReferenceId(type)), inline, style);
+    }
+
+    [Directive("NEW_ID", "\"string\"")]
+    public static void NewId(BuilderContext context, DataValue argument, bool inline, InlineTextStyle? style)
+    {
+        var type = ReferenceType(context, argument, "NEW_ID");
+        if (type is null) return;
+        Text(context, new StringValue(context.NewReferenceId(type, null)), inline, style);
+    }
+
+    [Directive("NEW_ID", "{\"type\": \"string\", \"name\": \"string\"}")]
+    public static void NewIdNamed(BuilderContext context, DataValue argument, bool inline, InlineTextStyle? style)
+    {
+        if (argument is not ObjectValue obj)
+        {
+            context.Diagnostics.Warning("NEW_ID ожидает объект { type, name }.", context.CurrentPosition, null, context.CurrentLength);
+            return;
+        }
+
+        var type = ReferenceType(context, obj.Properties["type"], "NEW_ID");
+        if (type is null) return;
+
+        var name = BuiltinActions.AsString(obj.Properties["name"]);
+        Text(context, new StringValue(context.NewReferenceId(type, name)), inline, style);
+    }
+
+    [Directive("REF_ID", "{\"type\": \"string\", \"name\": \"string\"}")]
+    public static void RefId(BuilderContext context, DataValue argument, bool inline, InlineTextStyle? style)
+    {
+        if (argument is not ObjectValue obj)
+        {
+            context.Diagnostics.Warning("REF_ID ожидает объект { type, name }.", context.CurrentPosition, null, context.CurrentLength);
+            return;
+        }
+
+        var type = ReferenceType(context, obj.Properties["type"], "REF_ID");
+        if (type is null) return;
+
+        var name = BuiltinActions.AsString(obj.Properties["name"]);
+        var id = context.GetReferenceId(type, name);
+        if (id is not null)
+        {
+            Text(context, new StringValue(id), inline, style);
+        }
+    }
+
+    private static string? ReferenceType(BuilderContext context, DataValue value, string directive)
+    {
+        if (value is not StringValue stringValue || string.IsNullOrWhiteSpace(stringValue.Value))
+        {
+            context.Diagnostics.Warning(
+                $"{directive} ожидает непустой тип ссылки.",
+                context.CurrentPosition,
+                null,
+                context.CurrentLength,
+                "docsrc.reference-type");
+            return null;
+        }
+        return stringValue.Value;
+    }
+
+    // Устаревшая директива. То же самое собирается пользовательским макросом
+    // (#CODE_FILE"string" + @TEXT/@CODE) и @FOREACH — см. tests/lib.docsrc.
+    // Оставлена только для обратной совместимости существующих конфигов.
     [Directive("PARSE_CODE", "\"any\"")]
     public static void ParseCode(BuilderContext context, DataValue argument)
     {
@@ -440,7 +541,7 @@ public static class DefaultConfig
 
         if (argument is not ObjectValue obj)
         {
-            context.Diagnostics.Warning("PARSE_CODE ожидает объект { base?, files, heading }.", SourcePosition.Start);
+            context.Diagnostics.Warning("PARSE_CODE ожидает объект { base?, files, heading }.", context.CurrentPosition, null, context.CurrentLength);
             return;
         }
 
@@ -453,7 +554,7 @@ public static class DefaultConfig
 
         if (!obj.Properties.TryGetValue("files", out var filesValue) || filesValue is not ArrayValue files)
         {
-            context.Diagnostics.Warning("PARSE_CODE: поле files должно быть массивом строк.", SourcePosition.Start);
+            context.Diagnostics.Warning("PARSE_CODE: поле files должно быть массивом строк.", context.CurrentPosition, null, context.CurrentLength);
             return;
         }
 
@@ -467,12 +568,12 @@ public static class DefaultConfig
                     "body"));
 
                 var full = context.ResolvePath(name);
-                if (!File.Exists(full))
+                if (!context.FileExists(full))
                 {
-                    context.Diagnostics.Warning($"Файл кода не найден: {full}", SourcePosition.Start);
+                    context.Diagnostics.Warning($"Файл кода не найден: {full}", context.CurrentPosition, null, context.CurrentLength);
                     continue;
                 }
-                context.Document.Add(new CodeBlock(File.ReadAllText(full)));
+                context.Document.Add(new CodeBlock(context.ReadFileText(full)));
             }
         }
     }

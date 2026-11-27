@@ -7,7 +7,7 @@ namespace Md2Docx.Configuration;
 public sealed record DirectiveRegistration(
     string Name,
     SignatureNode Signature,
-    Func<BuilderContext, DataValue, object?> Handler);
+    Func<BuilderContext, DataValue, bool, InlineTextStyle?, object?> Handler);
 
 public sealed class ConfigRegistry
 {

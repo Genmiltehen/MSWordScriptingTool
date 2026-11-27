@@ -1,4 +1,4 @@
-@INCLUDE"title.docsrc"
+@INCLUDE"lib.docsrc"
 @TITLE{
 	"number": "2",
 	"class": "Разработка приложений баз данных для информационных систем",

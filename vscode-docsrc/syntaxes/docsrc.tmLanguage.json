@@ -1,0 +1,73 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "docsrc",
+  "scopeName": "source.docsrc",
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#style-markers" },
+    { "include": "#directives" },
+    { "include": "#substitution" },
+    { "include": "#strings" }
+  ],
+  "repository": {
+    "comments": {
+      "name": "comment.line.double-slash.docsrc",
+      "match": "//.*$"
+    },
+    "directives": {
+      "patterns": [
+        {
+          "name": "meta.directive.definition.docsrc",
+          "match": "(#)([0-9a-zA-Z_]+)",
+          "captures": {
+            "1": { "name": "keyword.control.docsrc" },
+            "2": { "name": "entity.name.function.docsrc" }
+          }
+        },
+        {
+          "name": "meta.directive.call.docsrc",
+          "match": "(@)([0-9a-zA-Z_]+)",
+          "captures": {
+            "1": { "name": "keyword.control.docsrc" },
+            "2": { "name": "support.function.docsrc" }
+          }
+        }
+      ]
+    },
+    "style-markers": {
+      "patterns": [
+        {
+          "name": "markup.bold.docsrc",
+          "match": "&B(?:I|U|S)*\\[[^\\]]*\\]"
+        },
+        {
+          "name": "markup.italic.docsrc",
+          "match": "&I(?:B|U|S)*\\[[^\\]]*\\]"
+        },
+        {
+          "name": "markup.underline.docsrc",
+          "match": "&U(?:B|I|S)*\\[[^\\]]*\\]"
+        },
+        {
+          "name": "markup.strikethrough.docsrc",
+          "match": "&S(?:B|I|U)*\\[[^\\]]*\\]"
+        }
+      ]
+    },
+    "substitution": {
+      "name": "variable.other.member.docsrc",
+      "match": "\\$(?:\\.[0-9a-zA-Z_]+|\\[\\d+\\])+"
+    },
+    "strings": {
+      "name": "string.quoted.double.docsrc",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [
+        {
+          "name": "constant.character.escape.docsrc",
+          "match": "\\\\(?:[\"\\\\/bfnrt]|u[0-9a-fA-F]{4})"
+        }
+      ]
+    }
+  }
+}

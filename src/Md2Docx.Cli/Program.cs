@@ -167,7 +167,8 @@ public static class Program
     private static string Format(Expression expression) => expression switch
     {
         InvokeExpression invoke =>
-            $"INVOKE({invoke.Name}, {DataValueJson.ToCompactJson(invoke.Argument)})",
+            $"INVOKE({invoke.Name}, {DataValueJson.ToCompactJson(invoke.Argument)})"
+            + (invoke.Inline ? " [inline]" : string.Empty),
         DefineExpression define =>
             $"DEFINE({define.Name}, {FormatSignature(define.Signature)}, [{string.Join(", ", define.Body.Select(Format))}])",
         _ => expression.ToString() ?? string.Empty

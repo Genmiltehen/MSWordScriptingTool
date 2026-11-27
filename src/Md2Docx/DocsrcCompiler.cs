@@ -55,10 +55,14 @@ public sealed class DocsrcCompiler
         IReadOnlyList<Expression> expressions,
         DiagnosticBag diagnostics,
         string? sourceName = null,
-        string? baseDirectory = null)
+        string? baseDirectory = null,
+        Func<string, string?>? fileTextReader = null)
     {
         var directory = baseDirectory ?? Directory.GetCurrentDirectory();
-        var context = new BuilderContext(Options, Config, diagnostics, directory);
+        var context = new BuilderContext(Options, Config, diagnostics, directory)
+        {
+            FileTextReader = fileTextReader
+        };
         var registry = new DirectiveRegistry();
         registry.RegisterBuiltins(Config);
         var evaluator = new Evaluator(registry, context, sourceName);

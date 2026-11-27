@@ -2,5 +2,6 @@
   <Folder Name="/src/">
     <Project Path="src/Md2Docx/Md2Docx.csproj" />
     <Project Path="src/Md2Docx.Cli/Md2Docx.Cli.csproj" />
+    <Project Path="src/Md2Docx.Lsp/Md2Docx.Lsp.csproj" />
   </Folder>
 </Solution>

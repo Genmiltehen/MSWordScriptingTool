@@ -1,26 +1,66 @@
-@INCLUDE"title.docsrc"
+@INCLUDE"lib.docsrc"
 @TITLE{
-  "number": "2",
-  "class": "Разработка приложений баз данных для информационных систем",
-  "theme": "Использование ENTITY FRAMEWORK и LINQ для работы с базами данных",
-  "variant": "13",
-  "tStatus": "доцент",
-  "tNаme": "Асенчик О. Д."
+  "task": {
+    "number": "2",
+    "class": "Разработка приложений баз данных для информационных систем",
+    "theme": "Использование ENTITY FRAMEWORK и LINQ для работы с базами данных",
+    "variant": "13"
+  },
+  "teacher": {
+    "status": "доцент",
+    "nаme": "Асенчик О. Д."
+  }
 }
 // комментарий до конца строки не попадает в документ
-@H1"Введение"
+@H1"Введение в &U[ASP.NET]"
 // обычный текст - то, что идёт после пробельного символа и не начинается на @ или #
-Lorem ipsum dolor sit amet, consectetur adipiscing elit. Проверочка на парсинг отдельных блоков. Phasellus metus est, laoreet vitae velit id, commodo tincidunt odio. Vivamus vel.
+
 @H2"Жанр и аудитория"
+
+Lorem ipsum dolor sit amet,
+consectetur adipiscing elit. Проверочка на парсинг отдельных блоков. Phasellus metus est,
+laoreet vitae velit id, commodo tincidunt odio. Vivamus vel.
 Текст раздела с обычным абзацем.
-@H3"Дополнительный пункт" Здесь текст подпункта.
-@PARSE_CODE{"base": ".", "files": ["sample.code"], "heading": "Содержание файла {0}:"}
+
+@H3"Дополнительный пункт." Здесь текст подпункта.
+
+@FOREACH{"list": ["sample.code"], "dir": "CODE_FILE"}
+
+@FOREACH{"list": [{"file": "sample.code", "caption": "Файлес"}], "dir": "CODE_FILE"}
+
+@FOREACH{"list": ["sample.code"], "dir": "CODE_FILE", "map": {"file": "#", "caption": "А через маппер"}}
+
 тут список:
+
 @UL[
 	"первый маркированный пункт",
 	"второй маркированный пункт"
 ]
-@BLANK
-@IMAGE{"path": "logo.png"}
-@B"Полужирный" @I"курсив" @BI"и оба вместе" @NL
+
+На рисуноке @PEEK_ID"image" изобоажен логотип.
+@FIGURE{"path": "logo.png", "caption": "логотип", "id": "logo"}
+
+&B[Полужирный] &I[курсив] &BI[и оба вместе] @NL
 Экранирование: @@ и ## не начинают директиву.
+
+@H2"Ссылки и таблицы"
+
+Следующий рисунок получит номер @PEEK_ID"image", а ссылка на первый: @REF_ID{"type": "image", "name": "logo"}
+
+@BLANK
+Таблица @NEW_ID{"type": "table", "name": "results"} — пример с объединением ячеек;
+@TABLE{
+  "header": [
+    {"text": "Показатель", "width": "9"},
+    {"text": "Значение", "width": "6"},
+    {"text": "Примечание", "width": "5"}
+  ],
+  "rows": [
+    [{"text": "Итог", "meta": {"colSpan": "2", "align": "center"}}, {"text": "см. ниже"}],
+    [{"text": "Запись", "meta": {"rowSpan": "2"}}, "1", "первая"],
+    ["2", "вторая"]
+  ],
+  "meta": {"style": "table"}
+}
+
+обращение к ней: @REF_ID{"type": "table", "name": "results"}

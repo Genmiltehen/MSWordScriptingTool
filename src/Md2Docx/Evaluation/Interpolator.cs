@@ -10,20 +10,21 @@ public static class Interpolator
         DataValue root,
         DiagnosticBag diagnostics,
         SourcePosition position,
-        string? source)
+        string? source,
+        int length = 0)
     {
         switch (value)
         {
             case StringValue s:
-                return new StringValue(ApplyToString(s.Value, root, diagnostics, position, source));
+                return new StringValue(ApplyToString(s.Value, root, diagnostics, position, source, length));
             case ArrayValue a:
-                return new ArrayValue(a.Items.Select(i => Apply(i, root, diagnostics, position, source)).ToList());
+                return new ArrayValue([.. a.Items.Select(i => Apply(i, root, diagnostics, position, source, length))]);
             case ObjectValue o:
                 {
                     var properties = new Dictionary<string, DataValue>(StringComparer.Ordinal);
                     foreach (var pair in o.Properties)
                     {
-                        properties[pair.Key] = Apply(pair.Value, root, diagnostics, position, source);
+                        properties[pair.Key] = Apply(pair.Value, root, diagnostics, position, source, length);
                     }
                     return new ObjectValue(properties);
                 }
@@ -37,7 +38,8 @@ public static class Interpolator
         DataValue root,
         DiagnosticBag diagnostics,
         SourcePosition position,
-        string? source)
+        string? source,
+        int length)
     {
         var sb = new System.Text.StringBuilder();
         for (var i = 0; i < text.Length;)
@@ -72,7 +74,12 @@ public static class Interpolator
             else
             {
                 sb.Append(path);
-                diagnostics.Warning($"Не удалось разрешить подстановку «{path}».", position, source);
+                diagnostics.Warning(
+                    $"Не удалось разрешить подстановку «{path}».",
+                    position,
+                    source,
+                    length,
+                    "docsrc.unresolved-substitution");
             }
 
             i = nextIndex;
@@ -81,7 +88,36 @@ public static class Interpolator
         return sb.ToString();
     }
 
-    private static string? TryReadPath(string text, int start, out int nextIndex)
+    /// <summary>
+    /// Разрешает строку вида "$", "$.files" или "$.files[0]" в исходное DataValue.
+    /// В отличие от Apply, не превращает массив/объект в JSON-строку.
+    /// Используется мета-директивами, которым нужен сам объект, а не его текст.
+    /// </summary>
+    public static bool TryResolvePath(DataValue root, string path, out DataValue resolved) =>
+        TryResolvePath(root, path, '$', out resolved);
+
+    /// <summary>То же, но с произвольным маркером корня (например, '#' для элемента FOREACH).</summary>
+    public static bool TryResolvePath(DataValue root, string path, char marker, out DataValue resolved)
+    {
+        resolved = root;
+        if (path.Length == 0 || path[0] != marker)
+        {
+            return false;
+        }
+
+        var canonical = TryReadPath(path, 0, marker, out var nextIndex);
+        if (canonical is null || nextIndex != path.Length)
+        {
+            return false;
+        }
+
+        return TryResolve(root, canonical, out resolved);
+    }
+
+    private static string? TryReadPath(string text, int start, out int nextIndex) =>
+        TryReadPath(text, start, '$', out nextIndex);
+
+    private static string? TryReadPath(string text, int start, char marker, out int nextIndex)
     {
         nextIndex = start + 1;
         var segments = new List<PathSegment>();
@@ -115,11 +151,11 @@ public static class Interpolator
 
         if (segments.Count == 0)
         {
-            // Сам $ — корень ввода (#OP"string").
-            return "$";
+            // Сам маркер — корень ввода.
+            return marker.ToString();
         }
 
-        return "$" + string.Concat(segments.Select(s => s.Name is not null ? $".{s.Name}" : $"[{s.Index}]"));
+        return marker + string.Concat(segments.Select(s => s.Name is not null ? $".{s.Name}" : $"[{s.Index}]"));
     }
 
     private static bool TryResolve(DataValue root, string path, out DataValue resolved)

@@ -1,0 +1,14 @@
+.vscode/**
+.vscode-test/**
+client/src/**
+src/**
+.gitignore
+tsconfig.json
+**/*.map
+**/*.ts
+!out/**
+!server/**
+!syntaxes/**
+!language-configuration.json
+!README.md
+!package.json
