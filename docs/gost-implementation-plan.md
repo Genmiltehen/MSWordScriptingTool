@@ -70,11 +70,104 @@
 
 - Создавать `settings.xml` не только при TOC/номерах страниц.
 - `w:autoHyphenation`, `w:hyphenationZone=360`, `w:consecutiveHyphenLimit=2`.
-- `w:lang w:val="ru-RU"` в `Normal`; латиницу при необходимости помечать `en-US`.
+- `w:lang w:val="ru-RU"` в `Normal`/`docDefaults`; латиницу при необходимости
+  помечать `en-US`.
 - `Normal`: `line=264` (множитель 1,1), `w:widowControl`,
   `w:color=000000`, `suppressAutoHyphens` для заголовков.
 - Проверка: 40 ± 3 строки на заполненной странице; переносы включены; шрифт
   чёрный; заголовки без переносов.
+
+#### 0.1.1. Настройки документа должны задаваться в `.docsrc`
+
+`.docsrc` — не только шаблон курсовой, поэтому `settings.xml` нельзя
+фиксировать в рендерере. Нужен документный механизм с дефолтами и
+переопределением из текста.
+
+**Директива `@SETTINGS`:**
+
+```docsrc
+@SETTINGS{
+  "language": "ru-RU",
+  "autoHyphenation": "true",
+  "hyphenationZone": "360",
+  "consecutiveHyphenLimit": "2",
+  "doNotHyphenateCaps": "true",
+  "updateFieldsOnOpen": "true",
+  "defaultTabStop": "720",
+  "evenAndOddHeaders": "false",
+  "mirrorMargins": "false",
+  "compatibility": {
+    "doNotExpandShiftReturn": "true"
+  }
+}
+```
+
+- `@SETTINGS` ничего не печатает; меняет только документные настройки.
+- Значения в `.docsrc` — строки (`"true"`/`"false"`, `"1"`/`"0"`,
+  `"on"`/`"off"`), как и у остальных директив.
+- Неизвестный ключ — предупреждение `docsrc.settings-unknown`; неверное
+  значение — `docsrc.settings-value`; настройка остаётся прежней.
+- Несколько `@SETTINGS` объединяются, последнее значение ключа побеждает.
+- Рекомендуется в начале документа, но глобальный эффект сохраняется при
+  любом положении: `settings.xml` пишется один раз после вычисления.
+- Для кастомных директив, которым язык/настройки нужны во время вычисления,
+  `@SETTINGS` должен идти раньше них; рендер всегда видит финальное состояние.
+- `@SETTINGS` в `INCLUDE`-файлах также участвует в общем состоянии (include —
+  текстовый); библиотека должна вызывать его осознанно или через макрос.
+
+**Модель:**
+
+```csharp
+public sealed class DocumentSettings
+{
+    public string? Language { get; set; }
+    public bool? AutoHyphenation { get; set; }
+    public int? HyphenationZone { get; set; }
+    public int? ConsecutiveHyphenLimit { get; set; }
+    public bool? DoNotHyphenateCaps { get; set; }
+    public bool? UpdateFieldsOnOpen { get; set; }
+    public int? DefaultTabStop { get; set; }
+    public bool? EvenAndOddHeaders { get; set; }
+    public bool? MirrorMargins { get; set; }
+    public Dictionary<string, bool> Compatibility { get; }
+    // Phase 1: RawSettings — произвольные w:... элементы
+}
+```
+
+`DocumentSettings` живёт в `DocumentModel` (или в `BuilderContext` и переносится
+в модель), чтобы кастомная директива могла читать/менять его через
+`context.Document.Settings`. `ConversionOptions` хранит дефолты; документ
+переопределяет их.
+
+**Рендер:**
+
+- Новый `SettingsBuilder` собирает `Settings` в порядке схемы OOXML
+  (порядок дочерних элементов `w:settings` важен для валидатора).
+- `DocumentSettingsPart` создаётся, если есть хотя бы одна настройка или
+  `NeedsFieldUpdate`.
+- `updateFieldsOnOpen` учитывает и `@SETTINGS`, и наличие TOC/полей.
+- `language` пишется не в `settings.xml`, а в `styles.xml` (`docDefaults` или
+  `Normal`), плюс при необходимости `w:themeFontLang`.
+- `compatibility` маппится в `w:compat`; набор флагов расширяемый.
+- Phase 1: `raw`/`RenderContext.Settings` для любых `w:...`, которых нет в
+  typed-модели. Это важно, чтобы `settings.xml` не был закрытым списком.
+
+**Что не входит в `settings.xml`:**
+
+- размер страницы, поля, ориентация — это `sectPr`, отдельный
+  `@PAGE_SETUP`/`@SECTION` (этап 1);
+- `suppressAutoHyphens` заголовков — свойство стиля, не `settings.xml`;
+- `ItalicizeForeignText`, `MaxImageWidthCm`, `MaxEvaluationDepth` — это
+  поведение конвертера (`ConversionOptions`), а не настройки DOCX.
+
+**Профили:**
+
+- ГОСТ-набор (язык, переносы, интервал, стили) оформляется как профиль/макрос
+  или кастомная библиотека, а не как единственный жёсткий дефолт.
+- Нейтральные документы не обязаны включать переносы и ГОСТ-стили; они
+  задают только нужные `@SETTINGS`.
+- Пример: `@SETTINGS{"profile":"gost"}` может быть сахаром над набором
+  ключей, но сами ключи всё равно должны быть доступны по отдельности.
 
 ### 0.2. Заголовки
 
