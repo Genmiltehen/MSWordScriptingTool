@@ -1,0 +1,142 @@
+// Титульный лист. Подключать: @INCLUDE"title.docsrc"
+// Вызов: @TITLE{"task": {"number": "2", "class": "...", "theme": "...", "variant": "13"}, "teacher": {"status": "доцент", "nаme": "Асенчик О. Д."}}
+// Тело макроса может быть многострочным; заканчивается явным @END.
+#TITLE{
+	"task": {
+		"number": "string",
+		"class": "string",
+		"theme": "string",
+		"variant": "string"
+	},
+	"teacher": {
+		"status": "string",
+		"nаme": "string"
+	}
+}
+@STYLE{"type": ["center", "bold"], "text": "МИНИСТЕРСТВО ОБРАЗОВАНИЯ РЕСПУБЛИКИ БЕЛАРУСЬ"}
+@BLANK
+@STYLE{"type": ["center", "bold"], "text": "УЧРЕЖДЕНИЕ ОБРАЗОВАНИЯ"}
+@STYLE{"type": ["center", "bold"], "text": "ГОМЕЛЬСКИЙ ГОСУДАРСТВЕННЫЙ ТЕХНИЧЕСКИЙ"}
+@STYLE{"type": ["center", "bold"], "text": "УНИВЕРСИТЕТ ИМЕНИ П. О. СУХОГО"}
+@BLANK"3"
+@STYLE{"type": "title", "text": "Факультет автоматизированных и информационных систем"}
+@BLANK
+@STYLE{"type": "title", "text": "Кафедра «Информационные технологии»"}
+@BLANK"4"
+@STYLE{"type": "title", "text": "ОТЧЁТ ПО ЛАБОРАТОРНОЙ РАБОТЕ №$.task.number"}
+@BLANK
+@STYLE{"type": "title", "text": "по дисциплине: «$.task.class»"}
+@STYLE{"type": "title", "text": "на тему: «$.task.theme»"}
+@BLANK
+@STYLE{"type": "title", "text": "Вариант $.task.variant"}
+@BLANK"3"
+@STYLE{"type": "titleRight", "text": "Выполнил: студент гр. ИТИ-31\nМорозов А. В."}
+@STYLE{"type": "titleRight", "text": "Принял: $.teacher.status\n$.teacher.nаme"}
+@BLANK"4"
+@STYLE{"type": "title", "text": "Гомель 2026"}
+@END
+
+#FIGURE{"path": "string", "caption": "string"}
+@BLANK
+@IMAGE"$.path"
+@BLANK
+@STYLE{"type": "center", "text": "Рисунок %{@NEW_ID"image"} – $.caption"}
+@BLANK
+@END
+
+#FIGURE{"path": "string", "caption": "string", "id": "string"}
+@BLANK
+@IMAGE"$.path"
+@BLANK
+@STYLE{"type": "center", "text": "Рисунок %{@NEW_ID{"type": "image", "name": "$.id"}} – $.caption"}
+@BLANK
+@END
+
+// Заменяет устаревшую директиву @PARSE_CODE. Вызывать через @FOREACH:
+// @FOREACH{"list": ["sample.code"], "dir": "CODE_FILE"}
+#CODE_FILE"string"
+@TEXT"Содержание файла $:"
+@CODE"$"
+@END
+
+// Перегрузка со своей подписью: caption печатается КАК ЕСТЬ, путь к файлу не добавляется.
+// Полную подпись (с путём, если он нужен) передаёт агент, например:
+// "Содержание файла Infrastructure/Roles.cs:"
+#CODE_FILE{"file":"string" ,"caption": "string"}
+@TEXT"$.caption"
+@CODE"$.file"
+@END
+
+// === Текстовые блоки ===
+#GOAL"string"
+@TEXT"&B[Цель работы:] $"
+@END
+
+#CONCLUSION"string"
+@TEXT"&B[Вывод:] $"
+@END
+
+#TASKHEAD[]
+@TEXT"&B[Задание:]"
+@END
+
+#WORKHEAD[]
+@TEXT"&B[Ход работы:]"
+@END
+
+// Разделитель блоков/заданий: жирная строка с пустыми абзацами до и после.
+// Работает как H2 по внешнему виду, но НЕ меняет счётчики глав, рисунков и таблиц.
+// Вызов: @SUBHEAD"1. Состав решения"
+#SUBHEAD"string"
+@BLANK
+@TEXT"&B[$]"
+@BLANK
+@END
+
+// Одиночный пункт задания. Номер задаёт агент, счётчики не используются.
+#NUMITEM{"n": "string", "text": "string"}
+@TEXT"&B[$.n] $.text"
+@END
+
+// Пакет пунктов: @TASKS[{"n":"1.","text":"..."}, {"n":"2.1.","text":"..."}]
+#TASKS["object", "..."]
+@FOREACH{"list": "$", "dir": "NUMITEM"}
+@END
+
+// === Листинги ===
+// Код без файла: команда dotnet, YAML, JSON, SQL прямо в тексте
+#CODEBLOCK"string"
+@STYLE{"type": "codeBlock", "text": "$"}
+@END
+
+// Пакетная форма той же директивы: @CODE_FILE[{"file":"...", "caption":"..."}].
+// Элемент: {"file":"create_tables.sql", "caption":"Текст файла create_tables.sql:"}
+// Подпись используется как есть: если нужен путь, пишите его прямо в caption.
+#CODE_FILE["object", "..."]
+@FOREACH{"list": "$", "dir": "CODE_FILE"}
+@END
+
+// Устаревший алиас пакетной формы. Оставлен для совместимости;
+// новым отчётам использовать @CODE_FILE[...].
+#CODEFILES["object", "..."]
+@FOREACH{"list": "$", "dir": "CODE_FILE"}
+@END
+
+// === Подпись таблицы ===
+// Обычный текст внутри #-макроса собирается через интерполяцию %{...}.
+#TABLE_CAPTION{"name": "string", "caption": "string"}
+@BLANK
+@TEXT"Таблица %{@NEW_ID{"type": "table", "name": "$.name"}} – $.caption"
+@END
+
+// === Пакеты таблиц и рисунков ===
+// Каждый элемент — готовый аргумент встроенного @TABLE.
+#TABLES["object", "..."]
+@FOREACH{"list": "$", "dir": "TABLE"}
+@END
+
+// Каждый элемент — аргумент уже существующего #FIGURE
+// (с полем id или без него — сработает нужная перегрузка).
+#FIGURES["object", "..."]
+@FOREACH{"list": "$", "dir": "FIGURE"}
+@END
