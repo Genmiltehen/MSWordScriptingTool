@@ -4,15 +4,28 @@ using System.Text.RegularExpressions;
 namespace Md2Docx.Evaluation;
 
 /// <summary>
-/// Пост-проверка документа. Сейчас нормализует тире/дефисы: в ГОСТ есть
-/// только тире «–» и дефис «-», остальные символы — ошибка набора.
+/// Пост-проверка документа. Нормализует нестандартные символы тире/дефиса
+/// и предупреждает о неверном употреблении, не переписывая авторский текст.
 /// </summary>
 public static class DocumentValidator
 {
-    private static readonly HashSet<char> DashCharacters =
+    /// <summary>Вариации длинного тире и минуса: заменяются на «–».</summary>
+    private static readonly HashSet<char> DashVariants =
     [
-        '—', '–', '−', '‒', '―', '⸺', '⸻', '‐', '‑', '﹘', '﹣', '－', '⁃', '-'
+        '—', '‒', '―', '⸺', '⸻', '﹘', '−'
     ];
+
+    /// <summary>Вариации дефиса: заменяются на «-» или «–» по контексту.</summary>
+    private static readonly HashSet<char> HyphenVariants =
+    [
+        '‐', '‑', '﹣', '－', '⁃'
+    ];
+
+    private static readonly Regex HyphenWithSpaces =
+        new(@"(?<=\s)-(?=\s)", RegexOptions.CultureInvariant);
+
+    private static readonly Regex DashForCompound =
+        new(@"(?<=[A-Za-zА-Яа-яЁё])–(?=[A-Za-zА-Яа-яЁё])", RegexOptions.CultureInvariant);
 
     public static void Validate(
         DocumentModel document,
@@ -25,12 +38,14 @@ public static class DocumentValidator
             return;
         }
 
+        var summary = new DashSummary();
+
         for (var i = 0; i < document.Blocks.Count; i++)
         {
             switch (document.Blocks[i])
             {
                 case ParagraphBlock paragraph:
-                    NormalizeRuns(paragraph.Runs, diagnostics, sourceName);
+                    NormalizeRuns(paragraph.Runs, diagnostics, sourceName, summary);
                     break;
 
                 case ListBlock list:
@@ -40,10 +55,11 @@ public static class DocumentValidator
                         foreach (var item in list.Items)
                         {
                             var normalized = NormalizeText(item.Text, out var report);
+                            EmitUsage(report, diagnostics, sourceName, SourcePosition.Start);
+                            summary.Merge(report);
                             if (normalized != item.Text)
                             {
                                 changed = true;
-                                Warn(report, diagnostics, sourceName, SourcePosition.Start);
                             }
 
                             items.Add(item with { Text = normalized });
@@ -53,11 +69,12 @@ public static class DocumentValidator
                         if (caption is not null)
                         {
                             var normalizedCaption = NormalizeText(caption, out var captionReport);
+                            EmitUsage(captionReport, diagnostics, sourceName, SourcePosition.Start);
+                            summary.Merge(captionReport);
                             if (normalizedCaption != caption)
                             {
                                 changed = true;
                                 caption = normalizedCaption;
-                                Warn(captionReport, diagnostics, sourceName, SourcePosition.Start);
                             }
                         }
 
@@ -74,33 +91,37 @@ public static class DocumentValidator
                     {
                         foreach (var cell in row.Cells)
                         {
-                            NormalizeRuns(cell.Runs, diagnostics, sourceName);
+                            NormalizeRuns(cell.Runs, diagnostics, sourceName, summary);
                         }
                     }
 
                     break;
             }
         }
+
+        summary.Emit(diagnostics, sourceName);
     }
 
     private static void NormalizeRuns(
         List<TextRun> runs,
         DiagnosticBag diagnostics,
-        string? sourceName)
+        string? sourceName,
+        DashSummary summary)
     {
         foreach (var run in runs)
         {
             var normalized = NormalizeText(run.Text, out var report);
-            if (normalized == run.Text)
-            {
-                continue;
-            }
-
-            run.Text = normalized;
             var position = run.SourceOffset >= 0
                 ? new SourcePosition(1, 1, run.SourceOffset)
                 : SourcePosition.Start;
-            Warn(report, diagnostics, sourceName, position);
+
+            EmitUsage(report, diagnostics, sourceName, position);
+            summary.Merge(report);
+
+            if (normalized != run.Text)
+            {
+                run.Text = normalized;
+            }
         }
     }
 
@@ -114,11 +135,32 @@ public static class DocumentValidator
             return text;
         }
 
+        // Сначала фиксируем неверное употребление по исходному тексту.
+        foreach (Match match in HyphenWithSpaces.Matches(text))
+        {
+            report.Usage.Add(new DashUsageIssue(
+                DashUsageKind.HyphenWithSpaces,
+                Snippet(text, match.Index, match.Length)));
+        }
+
+        foreach (Match match in DashForCompound.Matches(text))
+        {
+            report.Usage.Add(new DashUsageIssue(
+                DashUsageKind.DashForCompound,
+                Snippet(text, match.Index, match.Length)));
+        }
+
         var builder = new StringBuilder(text.Length);
         for (var i = 0; i < text.Length; i++)
         {
             var current = text[i];
-            if (!DashCharacters.Contains(current) || current is '-' or '–')
+            if (current is '-' or '–')
+            {
+                builder.Append(current);
+                continue;
+            }
+
+            if (!DashVariants.Contains(current) && !HyphenVariants.Contains(current))
             {
                 builder.Append(current);
                 continue;
@@ -126,103 +168,151 @@ public static class DocumentValidator
 
             var previous = i > 0 ? text[i - 1] : '\0';
             var next = i + 1 < text.Length ? text[i + 1] : '\0';
-            var leftSpace = previous == '\0' || char.IsWhiteSpace(previous);
-            var rightSpace = next == '\0' || char.IsWhiteSpace(next);
-            var leftWord = char.IsLetterOrDigit(previous);
-            var rightWord = char.IsLetterOrDigit(next);
 
-            char replacement;
-            if (current is '—' or '‒' or '―' or '﹘' && leftWord && rightWord)
-            {
-                replacement = '–';
-            }
-            else if (leftSpace || rightSpace)
-            {
-                replacement = '–';
-            }
-            else if (leftWord && rightWord)
-            {
-                replacement = '-';
-            }
-            else
-            {
-                replacement = '-';
-            }
+            var replacement = current is '-' or '–'
+                ? current
+                : DashVariants.Contains(current)
+                    ? '–'
+                    : HyphenVariants.Contains(current) && IsWord(previous) && IsWord(next)
+                        ? '-'
+                        : '–';
 
             builder.Append(replacement);
             report.Add(current, replacement);
         }
 
         var result = builder.ToString();
-        var beforeSpacing = result;
 
-        // Дефис с пробелами между словами — это тире.
-        result = Regex.Replace(
-            result,
-            @"(?<=[A-Za-zА-Яа-яЁё])\s+-\s+(?=[A-Za-zА-Яа-яЁё])",
-            "–");
-
-        // Тире между словами без пробелов: добавляем NBSP с двух сторон.
-        result = Regex.Replace(
-            result,
-            @"(?<=[A-Za-zА-Яа-яЁё])–(?=[A-Za-zА-Яа-яЁё])",
-            "\u00A0–\u00A0");
-
-        // Пробелы вокруг тире заменяем на NBSP, чтобы перенос не отрывал тире
-        // от соседнего текста. Несколько пробелов схлопываются в один NBSP.
-        result = Regex.Replace(result, @"[ \t\u00A0]+–", "\u00A0–");
-        result = Regex.Replace(result, @"–[ \t\u00A0]+", "–\u00A0");
-
-        if (result != beforeSpacing)
+        // NBSP ставим только там, где пробел уже был; новые пробелы не добавляем.
+        var nbspChanges = 0;
+        result = Regex.Replace(result, @"[ \t\u00A0]+–", _ =>
         {
-            report.SpacingChanged = true;
-        }
+            nbspChanges++;
+            return "\u00A0–";
+        });
+        result = Regex.Replace(result, @"–[ \t\u00A0]+", _ =>
+        {
+            nbspChanges++;
+            return "–\u00A0";
+        });
+        report.NbspChanges = nbspChanges;
 
         return result;
     }
 
-    private static void Warn(
+    private static bool IsWord(char value) => char.IsLetterOrDigit(value);
+
+    private static string Snippet(string text, int index, int length)
+    {
+        var start = Math.Max(0, index - 20);
+        var end = Math.Min(text.Length, index + Math.Max(length, 1) + 20);
+        return text[start..end]
+            .Replace('\u00A0', ' ')
+            .Trim();
+    }
+
+    private static void EmitUsage(
         DashReport report,
         DiagnosticBag diagnostics,
         string? sourceName,
         SourcePosition position)
     {
-        if (report.IsEmpty)
+        foreach (var group in report.Usage.GroupBy(issue => issue.Kind))
         {
-            return;
-        }
+            var examples = group
+                .Select(issue => $"«{issue.Snippet}»")
+                .Distinct(StringComparer.Ordinal)
+                .Take(3)
+                .ToList();
 
-        var parts = new List<string>();
-        foreach (var pair in report.Replacements.OrderBy(item => item.Key.From))
-        {
-            parts.Add($"«{pair.Key.From}» → «{pair.Key.To}» ({pair.Value})");
-        }
+            var count = group.Count() > 1 ? $" (всего {group.Count()})" : string.Empty;
+            var message = group.Key switch
+            {
+                DashUsageKind.HyphenWithSpaces =>
+                    $"Дефис с пробелами вокруг используется как тире: {string.Join(", ", examples)}{count}. "
+                    + "Замените на тире «–».",
+                DashUsageKind.DashForCompound =>
+                    $"Тире без пробелов связывает слова: {string.Join(", ", examples)}{count}. "
+                    + "Замените на дефис «-».",
+                _ => string.Empty
+            };
 
-        if (report.SpacingChanged)
-        {
-            parts.Add("пробелы вокруг тире");
+            if (message.Length > 0)
+            {
+                diagnostics.Warning(
+                    message,
+                    position,
+                    sourceName,
+                    0,
+                    "docsrc.dash-usage");
+            }
         }
-
-        diagnostics.Warning(
-            $"Нормализованы тире/дефисы: {string.Join("; ", parts)}.",
-            position,
-            sourceName,
-            0,
-            "docsrc.dash-normalized");
     }
+
+    private enum DashUsageKind
+    {
+        HyphenWithSpaces,
+        DashForCompound
+    }
+
+    private sealed record DashUsageIssue(DashUsageKind Kind, string Snippet);
 
     private sealed class DashReport
     {
         public Dictionary<(char From, char To), int> Replacements { get; } = [];
 
-        public bool SpacingChanged { get; set; }
+        public List<DashUsageIssue> Usage { get; } = [];
 
-        public bool IsEmpty => Replacements.Count == 0 && !SpacingChanged;
+        public int NbspChanges { get; set; }
 
         public void Add(char from, char to)
         {
             var key = (from, to);
             Replacements[key] = Replacements.TryGetValue(key, out var count) ? count + 1 : 1;
+        }
+    }
+
+    private sealed class DashSummary
+    {
+        private readonly Dictionary<(char From, char To), int> _replacements = [];
+        private int _nbspChanges;
+
+        public void Merge(DashReport report)
+        {
+            foreach (var pair in report.Replacements)
+            {
+                _replacements[pair.Key] = _replacements.TryGetValue(pair.Key, out var count)
+                    ? count + pair.Value
+                    : pair.Value;
+            }
+
+            _nbspChanges += report.NbspChanges;
+        }
+
+        public void Emit(DiagnosticBag diagnostics, string? sourceName)
+        {
+            if (_replacements.Count == 0 && _nbspChanges == 0)
+            {
+                return;
+            }
+
+            var parts = new List<string>();
+            foreach (var pair in _replacements.OrderBy(item => item.Key.From))
+            {
+                parts.Add($"«{pair.Key.From}» → «{pair.Key.To}» ({pair.Value})");
+            }
+
+            if (_nbspChanges > 0)
+            {
+                parts.Add($"пробелы вокруг тире заменены на NBSP ({_nbspChanges})");
+            }
+
+            diagnostics.Warning(
+                $"Сводка замен тире/дефисов: {string.Join("; ", parts)}.",
+                SourcePosition.Start,
+                sourceName,
+                0,
+                "docsrc.dash-normalized");
         }
     }
 }
