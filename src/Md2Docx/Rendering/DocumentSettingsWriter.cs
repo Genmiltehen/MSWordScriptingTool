@@ -67,13 +67,10 @@ internal static class DocumentSettingsWriter
             target.Append(new UpdateFieldsOnOpen { Val = true });
         }
 
-        if (source.Compatibility.Count > 0)
+        var compatibility = BuildCompatibility(source, diagnostics);
+        if (compatibility.HasChildren)
         {
-            var compatibility = BuildCompatibility(source.Compatibility, diagnostics);
-            if (compatibility.HasChildren)
-            {
-                target.Append(compatibility);
-            }
+            target.Append(compatibility);
         }
 
         if (!string.IsNullOrWhiteSpace(source.Language))
@@ -88,7 +85,7 @@ internal static class DocumentSettingsWriter
     }
 
     private static Compatibility BuildCompatibility(
-        IReadOnlyDictionary<string, bool> values,
+        DocumentSettings source,
         DiagnosticBag diagnostics)
     {
         var compatibility = new Compatibility();
@@ -103,7 +100,7 @@ internal static class DocumentSettingsWriter
                 continue;
             }
 
-            var pair = values.FirstOrDefault(item =>
+            var pair = source.Compatibility.FirstOrDefault(item =>
                 string.Equals(item.Key, property.Name, StringComparison.OrdinalIgnoreCase));
             if (pair.Key is null)
             {
@@ -118,7 +115,7 @@ internal static class DocumentSettingsWriter
             }
         }
 
-        foreach (var key in values.Keys.Where(key => !matched.Contains(key)))
+        foreach (var key in source.Compatibility.Keys.Where(key => !matched.Contains(key)))
         {
             diagnostics.Warning(
                 $"SETTINGS: неизвестный compatibility-флаг «{key}».",
@@ -127,6 +124,48 @@ internal static class DocumentSettingsWriter
                 0,
                 "docsrc.settings-unknown");
         }
+
+        // Word определяет «режим ограниченной функциональности» по этой настройке.
+        // Без compatibilityMode он считает файл старым и включает legacy-layout.
+        var mode = string.IsNullOrWhiteSpace(source.CompatibilityMode)
+            ? "15"
+            : source.CompatibilityMode;
+        compatibility.Append(new CompatibilitySetting
+        {
+            Name = CompatSettingNameValues.CompatibilityMode,
+            Uri = "http://schemas.microsoft.com/office/word",
+            Val = mode
+        });
+        compatibility.Append(new CompatibilitySetting
+        {
+            Name = CompatSettingNameValues.OverrideTableStyleFontSizeAndJustification,
+            Uri = "http://schemas.microsoft.com/office/word",
+            Val = "1"
+        });
+        compatibility.Append(new CompatibilitySetting
+        {
+            Name = CompatSettingNameValues.EnableOpenTypeFeatures,
+            Uri = "http://schemas.microsoft.com/office/word",
+            Val = "1"
+        });
+        compatibility.Append(new CompatibilitySetting
+        {
+            Name = CompatSettingNameValues.DoNotFlipMirrorIndents,
+            Uri = "http://schemas.microsoft.com/office/word",
+            Val = "1"
+        });
+        compatibility.Append(new CompatibilitySetting
+        {
+            Name = CompatSettingNameValues.DifferentiateMultirowTableHeaders,
+            Uri = "http://schemas.microsoft.com/office/word",
+            Val = "1"
+        });
+        compatibility.Append(new CompatibilitySetting
+        {
+            Name = CompatSettingNameValues.UseWord2013TrackBottomHyphenation,
+            Uri = "http://schemas.microsoft.com/office/word",
+            Val = "0"
+        });
 
         return compatibility;
     }

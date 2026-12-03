@@ -10,6 +10,9 @@ public sealed class DocumentSettings
 {
     public string? Language { get; set; }
 
+    /// <summary>Word compatibility mode: 15 = Word 2013+, 14 = 2010, 12 = 2007.</summary>
+    public string? CompatibilityMode { get; set; } = "15";
+
     public bool? AutoHyphenation { get; set; }
 
     public int? HyphenationZone { get; set; }
@@ -30,6 +33,7 @@ public sealed class DocumentSettings
 
     public bool HasAny =>
         Language is not null
+        || CompatibilityMode is not null
         || AutoHyphenation is not null
         || HyphenationZone is not null
         || ConsecutiveHyphenLimit is not null
@@ -45,6 +49,7 @@ public sealed class DocumentSettings
         var clone = new DocumentSettings
         {
             Language = Language,
+            CompatibilityMode = CompatibilityMode,
             AutoHyphenation = AutoHyphenation,
             HyphenationZone = HyphenationZone,
             ConsecutiveHyphenLimit = ConsecutiveHyphenLimit,
@@ -72,6 +77,10 @@ public sealed class DocumentSettings
             {
                 case "language":
                     Language = ReadString(pair.Value, pair.Key, diagnostics, position, length);
+                    break;
+
+                case "compatibilityMode":
+                    CompatibilityMode = ReadString(pair.Value, pair.Key, diagnostics, position, length);
                     break;
 
                 case "autoHyphenation":
