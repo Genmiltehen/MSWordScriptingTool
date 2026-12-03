@@ -263,6 +263,18 @@ public sealed class DocumentSettings
 Проверка: тестовая DLL вставляет поле, закладку, секцию landscape, raw OOXML,
 использует `State`; LSP видит новые директивы.
 
+**Статус этапа 1:** реализованы `BuilderContext.State`, `RawBlock`/`RawInline`,
+`FieldInline`/`SimpleFieldInline`/`BookmarkStartInline`/`BookmarkEndInline`,
+`SectionBreakBlock` со своими `SectionProperties`, `FinalSectionBlock`,
+`IRenderExtension`/`RenderContext`, `NumberingDefinitions`/`ParagraphNumbering`
+и единый `ConfigRegistry.ApplyTo`. Типизированные `SectionDefinition` с
+колонтитулами и typed-свойства таблиц/изображений вынесены в этап 2 вместе с
+контентными директивами.
+
+Примечание: raw OOXML собирается как `OpenXmlUnknownElement`, поэтому
+`OpenXmlValidator` может предупреждать о неизвестных элементах. Word такие
+файлы открывает; предупреждение валидатора для raw-вставок ожидаемо.
+
 ## Этап 2. Контентные директивы
 
 ### 2.1. Списки
