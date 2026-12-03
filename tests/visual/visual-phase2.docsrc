@@ -1,0 +1,126 @@
+// Визуальная проверка этапа 2: списки, таблицы, рисунки, листинги, приложения.
+// Запуск: см. run.ps1 или
+//   md2docx tests/visual/visual-phase2.docsrc -o visual-phase2.docx
+
+@H1"Списки"
+
+@OL{
+  "caption": "Порядок выполнения",
+  "data": [
+    "подготовить исходные данные",
+    "построить модель:",
+    [
+      "рассчитать коэффициенты",
+      "проверить устойчивость"
+    ],
+    "сравнить результат с экспериментом"
+  ]
+}
+
+@UL{
+  "caption": "Требования к модели",
+  "data": [
+    "адекватность",
+    "устойчивость",
+    "воспроизводимость"
+  ]
+}
+
+@H1"Таблицы"
+
+@TABLE{
+  "caption": "Сравнение методов",
+  "name": "methods",
+  "header": [
+    {"text": "Метод", "width": "3"},
+    {"text": "Точность", "width": "2"},
+    {"text": "Время", "width": "2"}
+  ],
+  "rows": [
+    ["Первый", {"text": "0,95", "meta": {"align": "center", "vAlign": "center"}}, "1 с"],
+    ["Второй", {"text": "0,98", "meta": {"align": "center"}}, "2 с"],
+    ["Третий", {"text": "0,99", "meta": {"align": "center"}}, "3 с"],
+    ["Четвёртый", {"text": "0,97", "meta": {"align": "center"}}, "4 с"],
+    ["Пятый", {"text": "0,96", "meta": {"align": "center"}}, "5 с"]
+  ],
+  "meta": {
+    "align": "center",
+    "width": "90",
+    "borders": "grid",
+    "rowHeight": "0.8",
+    "columnNumbers": "true",
+    "splitAfter": "2",
+    "cantSplit": "true"
+  }
+}
+
+@TEXT"Ссылка на таблицу: таблица %{@REF_ID{"type": "table", "name": "methods"}}."
+
+@H1"Рисунки"
+
+@FIGURE{
+  "path": "../logo.png",
+  "caption": "Логотип с легендой",
+  "id": "logo",
+  "width": "4",
+  "legend": "а – основной вид; б – увеличенный фрагмент"
+}
+
+@TEXT"Ссылка на рисунок: рисунок %{@REF_ID{"type": "image", "name": "logo"}}."
+
+@FIGURE{
+  "path": "../logo.png",
+  "caption": "Рисунок без номера",
+  "number": "none",
+  "width": "3",
+  "newPage": "false"
+}
+
+@H1"Листинги"
+
+@LISTING{
+  "path": "../sample.code",
+  "caption": "Фрагмент кода",
+  "numbers": "true",
+  "replace_tab": "4",
+  "font": "11",
+  "stripEmpty": "true"
+}
+
+@FOREACH{
+  "list": {"pattern": "../*.code"},
+  "dir": "LISTING",
+  "map": {"path": "#", "caption": "GLOB: #", "numbers": "false", "lines": "1-2"}
+}
+
+@H1"Приложения"
+
+@APPENDIX{
+  "letter": "А",
+  "title": "Схемы алгоритмов",
+  "type": "обязательное",
+  "name": "schemes"
+}
+
+@TEXT"Ссылка на приложение: %{@APPENDIX_REF"schemes"}."
+
+@TABLE{
+  "caption": "Параметры схемы",
+  "header": ["Параметр", "Значение"],
+  "rows": [["X", "1"], ["Y", "2"]]
+}
+
+@FIGURE{
+  "path": "../logo.png",
+  "caption": "Схема приложения",
+  "id": "app-scheme",
+  "width": "4"
+}
+
+@TEXT"Ссылки приложения: таблица А.1, рисунок %{@REF_ID{"type": "image", "name": "app-scheme"}}."
+
+@APPENDIX{
+  "title": "Дополнительные материалы",
+  "type": "справочное",
+  "name": "extra"
+}

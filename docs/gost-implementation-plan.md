@@ -334,6 +334,17 @@ public sealed class DocumentSettings
 - Удаление пустых строк по флагу.
 - Диагностика «код вне приложения», «фрагмент > 0,5 страницы».
 
+**Статус этапа 2:** реализованы `@OL`/`@UL` с маркерами `а)`/`1)` и проверками,
+`@TABLE` с подписью, `columnNumbers`, `vAlign`, `borders`, `rowHeight`,
+`cantSplit`, `align`, `width` и разрывом по `splitAfter`, `@FIGURE` в ядре
+(ширина, поворот, легенда, `number:none`, `keepNext`), `@LISTING`
+(подпись, `numbers`, `font`, `lines`, `encoding`, `stripEmpty`, `columns`,
+`replace_tab`), `@APPENDIX`/`@APPENDIX_REF`/`@APPENDIX_SECTION` и `@GLOB`.
+
+Автоматический перенос таблицы по высоте, десятичное выравнивание,
+`@ITEM_REF`/`@FIG_REF` с частью «а» и валидация «код вне приложения»
+перенесены в этап 4.
+
 ## Этап 3. Формулы и библиография
 
 ### 3.1. Формулы
