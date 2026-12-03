@@ -69,6 +69,13 @@ public sealed class DocsrcCompiler
         registry.RegisterBuiltins(Config);
         var evaluator = new Evaluator(registry, context, sourceName);
         evaluator.Evaluate(expressions);
+
+        DocumentValidator.Validate(
+            context.Document,
+            diagnostics,
+            sourceName,
+            Options.NormalizeDashes);
+
         return new EvaluationReport(context.Document, diagnostics, context.Trace);
     }
 }
