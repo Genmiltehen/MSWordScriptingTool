@@ -21,15 +21,36 @@ if (-not (Test-Path $cli)) {
     throw "m2docx не найден ни в PATH, ни по пути $cli"
 }
 
+$failed = $false
 Get-ChildItem -Path $root -Filter '*.docsrc' | Sort-Object Name | ForEach-Object {
-    $output = [System.IO.Path]::ChangeExtension($_.FullName, '.docx')
+    $file = $_
+    $defaultOutput = [System.IO.Path]::ChangeExtension($file.FullName, '.docx')
+    $output = $defaultOutput
+
+    # Если DOCX открыт в Word/LibreOffice, пишем рядом, чтобы не падать.
+    if (Test-Path $output) {
+        try {
+            $stream = [System.IO.File]::Open($output, 'Open', 'Write', 'None')
+            $stream.Close()
+        } catch {
+            $output = [System.IO.Path]::ChangeExtension($file.FullName, '.new.docx')
+            Write-Warning "Файл $([System.IO.Path]::GetFileName($defaultOutput)) занят; пишу $([System.IO.Path]::GetFileName($output))"
+        }
+    }
+
     Write-Host ''
-    Write-Host "=== $($_.Name) ==="
-    & $cli $_.FullName -o $output
+    Write-Host "=== $($file.Name) ==="
+    & $cli $file.FullName -o $output
     if ($LASTEXITCODE -ne 0) {
-        Write-Host "FAILED: $($_.Name)" -ForegroundColor Red
+        $failed = $true
+        Write-Host "FAILED: $($file.Name)" -ForegroundColor Red
     }
 }
 
 Write-Host ''
+if ($failed) {
+    Write-Host 'Done with failures.' -ForegroundColor Red
+    exit 1
+}
+
 Write-Host 'Done. Open *.docx in Word and LibreOffice.'
