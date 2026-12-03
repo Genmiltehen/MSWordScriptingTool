@@ -1,10 +1,12 @@
+using Meziantou.Framework.Globbing;
 using Md2Docx.Language;
 
 namespace Md2Docx.Evaluation;
 
 /// <summary>
-/// Разрешает GLOB в массив относительных путей. Используется value-директивой
-/// @GLOB и как источник списка для @FOREACH.
+/// Разрешает GLOB в массив относительных путей. Матчинг выполняет
+/// Meziantou.Framework.Globbing: поддерживаются <c>*</c>, <c>**</c>,
+/// <c>?</c>, <c>[abc]</c> и раскрытие скобок <c>{a,b}</c>.
 /// </summary>
 public static class GlobResolver
 {
@@ -53,11 +55,44 @@ public static class GlobResolver
             return new ArrayValue([]);
         }
 
+        // Совместимость со старым флагом: recursive без ** означает,
+        // что шаблон нужно искать на любом уровне вложенности.
+        if (recursive && !pattern.Contains("**", StringComparison.Ordinal))
+        {
+            pattern = "**/" + pattern.TrimStart('/');
+        }
+
+        // Библиотека не принимает шаблон, начинающийся с '../'; поднимаем
+        // такие сегменты в базовый каталог.
+        var parentLevels = 0;
+        while (pattern.StartsWith("../", StringComparison.Ordinal)
+               || pattern.StartsWith("..\\", StringComparison.Ordinal))
+        {
+            parentLevels++;
+            pattern = pattern[3..];
+        }
+
+        if (pattern.Length == 0)
+        {
+            context.Diagnostics.Warning(
+                "GLOB: шаблон не содержит имени файла.",
+                context.CurrentPosition,
+                null,
+                context.CurrentLength,
+                "docsrc.glob-pattern");
+            return new ArrayValue([]);
+        }
+
         try
         {
             var baseDirectory = string.IsNullOrWhiteSpace(directory)
                 ? context.CurrentSourceDirectory
                 : context.ResolvePath(directory);
+            for (var level = 0; level < parentLevels; level++)
+            {
+                baseDirectory = Path.GetFullPath(Path.Combine(baseDirectory, ".."));
+            }
+
             if (!Directory.Exists(baseDirectory))
             {
                 context.Diagnostics.Warning(
@@ -69,18 +104,18 @@ public static class GlobResolver
                 return new ArrayValue([]);
             }
 
-            var files = Directory.GetFiles(
-                    baseDirectory,
-                    pattern,
-                    recursive ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly)
-                .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
+            var glob = Glob.Parse(pattern, GlobDialect.Standard);
+            var files = glob
+                .EnumerateFiles(baseDirectory, GlobPathFormat.FullPath)
                 .Select(path => Path.GetRelativePath(context.CurrentSourceDirectory, path).Replace('\\', '/'))
+                .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
                 .Select(path => (DataValue)new StringValue(path))
                 .ToList();
 
             return new ArrayValue(files);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        catch (Exception ex) when (ex is ArgumentException or IOException
+                                       or UnauthorizedAccessException or FormatException)
         {
             context.Diagnostics.Warning(
                 $"GLOB: {ex.Message}",

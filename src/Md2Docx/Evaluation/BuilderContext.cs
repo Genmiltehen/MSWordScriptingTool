@@ -31,6 +31,12 @@ public sealed class BuilderContext
     private readonly Dictionary<string, ReferenceId> _namedReferences = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _appendixByName = new(StringComparer.Ordinal);
     private readonly HashSet<string> _appendixLetters = new(StringComparer.Ordinal);
+    private readonly List<string> _appendixOrder = [];
+    private readonly List<AppendixReferenceEntry> _appendixReferences = [];
+    private readonly HashSet<string> _reportedAppendixRefs = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, PendingReference> _deferredReferences = new(StringComparer.Ordinal);
+    private readonly List<string> _deferredOrder = [];
+    private int _nextDeferredReference;
 
     public BuilderContext(
         ConversionOptions options,
@@ -109,66 +115,347 @@ public sealed class BuilderContext
          "С", "Т", "У", "Ф", "Х", "Ц", "Ш", "Щ", "Э", "Ю", "Я"];
 
     /// <summary>
-    /// Вход в приложение: фиксирует букву, сбрасывает нумерацию глав и объектов.
-    /// Если letter не задана, берётся следующая свободная буква без Ё, З, Й, О, Ч, Ъ, Ы, Ь.
+    /// Вход в приложение: автоматически выдаёт следующую букву без Ё, З, Й, О, Ч,
+    /// Ъ, Ы, Ь, регистрирует id и сбрасывает нумерацию глав и объектов.
     /// </summary>
-    public string EnterAppendix(string? letter, string? name)
+    public string EnterAppendix(string? id)
     {
-        var normalized = string.IsNullOrWhiteSpace(letter)
-            ? null
-            : letter.Trim().ToUpperInvariant();
-
-        if (normalized is not null && !AppendixAlphabet.Contains(normalized, StringComparer.Ordinal))
+        var letter = AppendixAlphabet.FirstOrDefault(candidate => !_appendixLetters.Contains(candidate));
+        if (letter is null)
         {
-            Diagnostics.Warning(
-                $"APPENDIX: недопустимая буква «{letter}»; используется следующая свободная.",
-                CurrentPosition, null, CurrentLength, "docsrc.appendix-letter");
-            normalized = null;
+            Diagnostics.Error(
+                "APPENDIX: исчерпан алфавит приложений.",
+                CurrentPosition, null, CurrentLength, "docsrc.appendix-exhausted");
+            letter = "?";
         }
 
-        if (normalized is not null && _appendixLetters.Contains(normalized))
-        {
-            Diagnostics.Warning(
-                $"APPENDIX: буква «{normalized}» уже использована.",
-                CurrentPosition, null, CurrentLength, "docsrc.appendix-duplicate");
-            normalized = null;
-        }
-
-        if (normalized is null)
-        {
-            normalized = AppendixAlphabet.FirstOrDefault(candidate => !_appendixLetters.Contains(candidate));
-            if (normalized is null)
-            {
-                Diagnostics.Error(
-                    "APPENDIX: исчерпан алфавит приложений.",
-                    CurrentPosition, null, CurrentLength, "docsrc.appendix-exhausted");
-                normalized = "?";
-            }
-        }
-
-        _appendixLetters.Add(normalized);
-        AppendixLetter = normalized;
+        _appendixLetters.Add(letter);
+        _appendixOrder.Add(letter);
+        AppendixLetter = letter;
         ChapterNumber = 0;
         SectionNumber = 0;
         SubsectionNumber = 0;
         _referenceCounters.Clear();
 
-        if (!string.IsNullOrWhiteSpace(name))
+        if (!string.IsNullOrWhiteSpace(id))
         {
-            if (_appendixByName.ContainsKey(name))
+            if (_appendixByName.ContainsKey(id))
             {
                 Diagnostics.Warning(
-                    $"APPENDIX: имя «{name}» уже зарегистрировано — значение перезаписано на {normalized}.",
-                    CurrentPosition, null, CurrentLength, "docsrc.appendix-duplicate-name");
+                    $"APPENDIX: id «{id}» уже зарегистрирован — значение перезаписано на {letter}.",
+                    CurrentPosition, null, CurrentLength, "docsrc.appendix-duplicate-id");
             }
-            _appendixByName[name] = normalized;
+
+            _appendixByName[id] = letter;
+            _namedReferences[id] = new ReferenceId("appendix", letter);
         }
 
-        return normalized;
+        return letter;
     }
 
     public string? GetAppendixLetter(string name) =>
         _appendixByName.TryGetValue(name, out var letter) ? letter : null;
+
+    /// <summary>
+    /// Проверяет, что ссылки на приложения и их объекты идут по алфавиту и не
+    /// пропускают объявленные приложения. Вызывается после вычисления документа.
+    /// </summary>
+    public void ValidateAppendixReferences()
+    {
+        // Сначала превращаем отложенные ссылки в буквы: к этому моменту все
+        // приложения уже объявлены, даже если ссылки шли раньше них.
+        var resolved = new List<AppendixReferenceEntry>(_appendixReferences.Count);
+        foreach (var entry in _appendixReferences)
+        {
+            var letter = entry.Letter;
+            if (letter is null
+                && entry.Name is not null
+                && _namedReferences.TryGetValue(entry.Name, out var reference))
+            {
+                letter = ExtractAppendixLetter(reference.Value);
+            }
+
+            if (letter is not null)
+            {
+                resolved.Add(entry with { Letter = letter });
+            }
+        }
+
+        var lastIndex = -1;
+        var lastLetter = string.Empty;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var reference in resolved)
+        {
+            var letter = reference.Letter!;
+            var index = Array.IndexOf(AppendixAlphabet, letter);
+            if (index < 0 || !seen.Add(letter))
+            {
+                // Повторная ссылка на то же приложение не нарушает порядок.
+                continue;
+            }
+
+            if (lastIndex >= 0 && index < lastIndex)
+            {
+                Diagnostics.Warning(
+                    $"APPENDIX: ссылки должны идти по алфавиту: приложение {letter} "
+                    + $"упомянуто после приложения {lastLetter}.",
+                    reference.Position, null, reference.Length, "docsrc.appendix-ref-order");
+            }
+            else if (lastIndex >= 0 && index > lastIndex + 1)
+            {
+                for (var gap = lastIndex + 1; gap < index; gap++)
+                {
+                    var skipped = AppendixAlphabet[gap];
+                    if (!_appendixOrder.Contains(skipped, StringComparer.Ordinal))
+                    {
+                        continue;
+                    }
+
+                    var key = $"{lastLetter}:{skipped}:{letter}";
+                    if (_reportedAppendixRefs.Add(key))
+                    {
+                        Diagnostics.Warning(
+                            $"APPENDIX: между ссылками на {lastLetter} и {letter} "
+                            + $"пропущено приложение {skipped}; ссылки должны идти по алфавиту.",
+                            reference.Position, null, reference.Length,
+                            "docsrc.appendix-ref-order");
+                    }
+                }
+            }
+
+            if (index > lastIndex)
+            {
+                lastIndex = index;
+                lastLetter = letter;
+            }
+        }
+
+        foreach (var letter in _appendixOrder)
+        {
+            var key = "unused:" + letter;
+            if (!resolved.Any(item => item.Letter == letter)
+                && _reportedAppendixRefs.Add(key))
+            {
+                Diagnostics.Warning(
+                    $"APPENDIX: приложение {letter} объявлено, но не упомянуто в тексте.",
+                    SourcePosition.Start, null, 0, "docsrc.appendix-unused");
+            }
+        }
+    }
+
+    private void NoteAppendixReference(string value)
+    {
+        if (ExtractAppendixLetter(value) is { } letter)
+        {
+            _appendixReferences.Add(new AppendixReferenceEntry(
+                letter, null, null, CurrentPosition, CurrentLength));
+        }
+    }
+
+    private static string? ExtractAppendixLetter(string value)
+    {
+        if (value.Length == 1 && AppendixAlphabet.Contains(value, StringComparer.Ordinal))
+        {
+            return value;
+        }
+
+        return value.Length > 1
+               && value[1] == '.'
+               && AppendixAlphabet.Contains(value[..1], StringComparer.Ordinal)
+            ? value[..1]
+            : null;
+    }
+
+    private sealed record AppendixReferenceEntry(
+        string? Letter,
+        string? Type,
+        string? Name,
+        SourcePosition Position,
+        int Length);
+
+    private sealed record PendingReference(
+        string Type,
+        string Name,
+        SourcePosition Position,
+        int Length);
+
+    /// <summary>
+    /// Ссылка на объект, который объявлен ниже по документу. Возвращает токен,
+    /// который после вычисления документа заменяется на настоящий номер.
+    /// </summary>
+    public string DeferReference(string type, string name)
+    {
+        var token = $"\uE000md2docx-ref-{_nextDeferredReference++}\uE001";
+        _deferredReferences[token] = new PendingReference(type, name, CurrentPosition, CurrentLength);
+        _deferredOrder.Add(token);
+        // Порядок ссылок фиксируется в момент вызова, а не в момент разрешения.
+        _appendixReferences.Add(new AppendixReferenceEntry(
+            null, type, name, CurrentPosition, CurrentLength));
+        return token;
+    }
+
+    /// <summary>
+    /// Пытается получить ссылку без предупреждения. Нужен, чтобы отличить
+    /// «объект объявлен ниже» от «объекта нет».
+    /// </summary>
+    public bool TryGetReferenceId(string type, string name, out string id)
+    {
+        id = string.Empty;
+        if (string.IsNullOrWhiteSpace(name)
+            || !_namedReferences.TryGetValue(name, out var reference))
+        {
+            return false;
+        }
+
+        if (!string.Equals(reference.Type, type, StringComparison.Ordinal))
+        {
+            Diagnostics.Warning(
+                $"Тип ссылки «{name}» — «{reference.Type}», а не «{type}». Использовано сохранённое значение.",
+                CurrentPosition, null, CurrentLength, "docsrc.reference-type-mismatch");
+        }
+
+        // Ссылка на приложение или объект внутри него (А.1, Б.2, …) участвует
+        // в проверке алфавитного порядка ссылок.
+        NoteAppendixReference(reference.Value);
+        id = reference.Value;
+        return true;
+    }
+
+    /// <summary>Заменяет отложенные ссылки после того, как объявлены все объекты.</summary>
+    public void ResolveDeferredReferences()
+    {
+        if (_deferredReferences.Count == 0)
+        {
+            return;
+        }
+
+        var replacements = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var token in _deferredOrder)
+        {
+            var pending = _deferredReferences[token];
+            if (_namedReferences.TryGetValue(pending.Name, out var reference))
+            {
+                if (!string.Equals(reference.Type, pending.Type, StringComparison.Ordinal))
+                {
+                    Diagnostics.Warning(
+                        $"Тип ссылки «{pending.Name}» — «{reference.Type}», а не «{pending.Type}». Использовано сохранённое значение.",
+                        pending.Position, null, pending.Length, "docsrc.reference-type-mismatch");
+                }
+                replacements[token] = reference.Value;
+            }
+            else
+            {
+                Diagnostics.Warning(
+                    $"Ссылка на «{pending.Name}» (тип {pending.Type}) не найдена.",
+                    pending.Position, null, pending.Length, "docsrc.reference-not-found");
+                replacements[token] = "?";
+            }
+        }
+
+        for (var index = 0; index < Document.Blocks.Count; index++)
+        {
+            Document.Blocks[index] = ReplaceDeferred(Document.Blocks[index], replacements);
+        }
+    }
+
+    private static DocumentBlock ReplaceDeferred(
+        DocumentBlock block,
+        IReadOnlyDictionary<string, string> replacements)
+    {
+        switch (block)
+        {
+            case ParagraphBlock paragraph:
+                ReplaceRuns(paragraph.Runs, replacements);
+                if (paragraph.Inlines is not null)
+                {
+                    ReplaceInlines(paragraph.Inlines, replacements);
+                }
+                return paragraph;
+
+            case TableBlock table:
+                foreach (var row in table.Rows)
+                {
+                    foreach (var cell in row.Cells)
+                    {
+                        ReplaceRuns(cell.Runs, replacements);
+                        if (cell.Inlines is not null)
+                        {
+                            ReplaceInlines(cell.Inlines, replacements);
+                        }
+                    }
+                }
+                return table with { Caption = ReplaceText(table.Caption, replacements) };
+
+            case ListBlock list:
+                var items = list.Items
+                    .Select(item => item with { Text = ReplaceText(item.Text, replacements) ?? item.Text })
+                    .ToList();
+                return list with
+                {
+                    Items = items,
+                    Caption = ReplaceText(list.Caption, replacements)
+                };
+
+            case FigureBlock figure:
+                var options = figure.Options is null
+                    ? null
+                    : figure.Options with
+                    {
+                        Legend = ReplaceText(figure.Options.Legend, replacements)
+                    };
+                return figure with
+                {
+                    Caption = ReplaceText(figure.Caption, replacements),
+                    Options = options
+                };
+
+            case CodeBlock code:
+                return code with { Text = ReplaceText(code.Text, replacements) ?? code.Text };
+
+            default:
+                return block;
+        }
+    }
+
+    private static void ReplaceRuns(
+        IEnumerable<TextRun> runs,
+        IReadOnlyDictionary<string, string> replacements)
+    {
+        foreach (var run in runs)
+        {
+            run.Text = ReplaceText(run.Text, replacements) ?? run.Text;
+        }
+    }
+
+    private static void ReplaceInlines(
+        IEnumerable<IInlineContent> inlines,
+        IReadOnlyDictionary<string, string> replacements)
+    {
+        foreach (var inline in inlines)
+        {
+            if (inline is TextRun run)
+            {
+                run.Text = ReplaceText(run.Text, replacements) ?? run.Text;
+            }
+        }
+    }
+
+    private static string? ReplaceText(
+        string? text,
+        IReadOnlyDictionary<string, string> replacements)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return text;
+        }
+
+        foreach (var pair in replacements)
+        {
+            text = text.Replace(pair.Key, pair.Value, StringComparison.Ordinal);
+        }
+        return text;
+    }
 
     /// <summary>Выход из приложения в обычную нумерацию.</summary>
     public void LeaveAppendix()
@@ -284,6 +571,9 @@ public sealed class BuilderContext
                 CurrentPosition, null, CurrentLength, "docsrc.reference-type-mismatch");
         }
 
+        // Ссылка на приложение или объект внутри него (А.1, Б.2, …) участвует
+        // в проверке алфавитного порядка ссылок.
+        NoteAppendixReference(reference.Value);
         return reference.Value;
     }
 

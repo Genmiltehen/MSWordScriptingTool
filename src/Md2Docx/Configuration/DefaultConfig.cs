@@ -819,7 +819,7 @@ public static class DefaultConfig
         if (argument is not ObjectValue obj)
         {
             context.Diagnostics.Warning(
-                "APPENDIX ожидает объект { letter, title, type, name, font }.",
+                "APPENDIX ожидает объект { id, title, type, font }.",
                 context.CurrentPosition,
                 null,
                 context.CurrentLength,
@@ -829,7 +829,7 @@ public static class DefaultConfig
 
         foreach (var key in obj.Properties.Keys)
         {
-            if (key is not ("letter" or "title" or "type" or "name" or "font"))
+            if (key is not ("id" or "name" or "letter" or "title" or "type" or "font"))
             {
                 context.Diagnostics.Warning(
                     $"APPENDIX: неизвестное поле «{key}».",
@@ -838,6 +838,16 @@ public static class DefaultConfig
                     context.CurrentLength,
                     "docsrc.appendix-field");
             }
+        }
+
+        if (obj.Properties.ContainsKey("letter"))
+        {
+            context.Diagnostics.Warning(
+                "APPENDIX: поле letter устарело — буквы назначаются автоматически по порядку.",
+                context.CurrentPosition,
+                null,
+                context.CurrentLength,
+                "docsrc.appendix-letter");
         }
 
         var title = ReadStringOption(obj, "title", string.Empty, context).Trim();
@@ -852,14 +862,19 @@ public static class DefaultConfig
             return;
         }
 
-        var letter = ReadStringOption(obj, "letter", string.Empty, context);
+        var id = ReadStringOption(obj, "id", string.Empty, context).Trim();
+        if (id.Length == 0)
+        {
+            // Обратная совместимость: старое поле name.
+            id = ReadStringOption(obj, "name", string.Empty, context).Trim();
+        }
+
         var type = ReadStringOption(obj, "type", string.Empty, context).Trim();
-        var name = ReadStringOption(obj, "name", string.Empty, context).Trim();
         var font = ReadStringOption(obj, "font", string.Empty, context).Trim();
 
         // Приложение всегда начинается с новой страницы; @BLANK не нужен.
         NewPage(context, argument);
-        var appendixLetter = context.EnterAppendix(letter, name);
+        var appendixLetter = context.EnterAppendix(id);
 
         var headingText = $"ПРИЛОЖЕНИЕ {appendixLetter}\n{TextInterpolator.Expand(title, context)}";
         var headingRuns = BuiltinActions.CreateRuns(context, headingText);
@@ -890,45 +905,6 @@ public static class DefaultConfig
                 BuiltinActions.CreateRuns(context, $"({type})"),
                 "title"));
         }
-    }
-
-    [DirectiveValue("APPENDIX_REF", "\"string\"")]
-    public static DataValue? AppendixRef(BuilderContext context, DataValue argument)
-    {
-        var key = BuiltinActions.AsString(argument).Trim();
-        if (key.Length == 0)
-        {
-            context.Diagnostics.Warning(
-                "APPENDIX_REF требует имя или букву приложения.",
-                context.CurrentPosition,
-                null,
-                context.CurrentLength,
-                "docsrc.appendix-ref");
-            return new StringValue("приложение ?");
-        }
-
-        var letter = context.GetAppendixLetter(key);
-        if (letter is null)
-        {
-            var candidate = key.ToUpperInvariant();
-            if (BuilderContext.AppendixAlphabet.Contains(candidate, StringComparer.Ordinal))
-            {
-                letter = candidate;
-            }
-        }
-
-        if (letter is null)
-        {
-            context.Diagnostics.Warning(
-                $"APPENDIX_REF: приложение «{key}» не найдено.",
-                context.CurrentPosition,
-                null,
-                context.CurrentLength,
-                "docsrc.appendix-ref");
-            return new StringValue("приложение ?");
-        }
-
-        return new StringValue($"приложение {letter}");
     }
 
     [Directive("APPENDIX_SECTION", "[]")]
@@ -1562,6 +1538,7 @@ public static class DefaultConfig
     }
 
     [DirectiveValue("REF_ID", "{\"type\": \"string\", \"name\": \"string\"}")]
+    [DirectiveValue("REF_ID", "{\"type\": \"string\", \"id\": \"string\"}")]
     public static DataValue? RefIdValue(BuilderContext context, DataValue argument)
     {
         if (argument is not ObjectValue obj)
@@ -1572,9 +1549,62 @@ public static class DefaultConfig
         var type = ReferenceType(context, obj.Properties["type"], "REF_ID");
         if (type is null) return null;
 
-        var name = BuiltinActions.AsString(obj.Properties["name"]);
-        var id = context.GetReferenceId(type, name);
-        return id is null ? null : new StringValue(id);
+        var name = ReferenceName(context, obj, "REF_ID");
+        var id = context.TryGetReferenceId(type, name, out var found)
+            ? found
+            : context.DeferReference(type, name);
+        return new StringValue(id);
+    }
+
+    /// <summary>
+    /// @REF{"type":"appendix","name":"..."} возвращает готовую подпись:
+    /// «приложение А», «таблица 2.1», «рисунок 2.3».
+    /// </summary>
+    [DirectiveValue("REF", "{\"type\": \"string\", \"name\": \"string\"}")]
+    [DirectiveValue("REF", "{\"type\": \"string\", \"id\": \"string\"}")]
+    public static DataValue? RefValue(BuilderContext context, DataValue argument) =>
+        FormatReference(context, argument) is { } text ? new StringValue(text) : null;
+
+    [Directive("REF", "{\"type\": \"string\", \"name\": \"string\"}")]
+    [Directive("REF", "{\"type\": \"string\", \"id\": \"string\"}")]
+    public static void Ref(BuilderContext context, DataValue argument)
+    {
+        if (FormatReference(context, argument) is { } text)
+        {
+            Text(context, new StringValue(text));
+        }
+    }
+
+    private static string? FormatReference(BuilderContext context, DataValue argument)
+    {
+        if (argument is not ObjectValue obj)
+        {
+            context.Diagnostics.Warning(
+                "REF ожидает объект { type, name }.",
+                context.CurrentPosition,
+                null,
+                context.CurrentLength,
+                "docsrc.reference-type");
+            return null;
+        }
+
+        var type = ReferenceType(context, obj.Properties["type"], "REF");
+        if (type is null) return null;
+
+        var name = ReferenceName(context, obj, "REF");
+        var id = context.TryGetReferenceId(type, name, out var found)
+            ? found
+            : context.DeferReference(type, name);
+
+        return type.ToLowerInvariant() switch
+        {
+            "appendix" => $"приложение {id}",
+            "table" => $"таблица {id}",
+            "image" or "figure" => $"рисунок {id}",
+            "formula" => $"формула ({id})",
+            "listing" => $"листинг {id}",
+            _ => id
+        };
     }
 
     /// <summary>
@@ -1661,6 +1691,7 @@ public static class DefaultConfig
     }
 
     [Directive("REF_ID", "{\"type\": \"string\", \"name\": \"string\"}")]
+    [Directive("REF_ID", "{\"type\": \"string\", \"id\": \"string\"}")]
     public static void RefId(BuilderContext context, DataValue argument)
     {
         if (argument is not ObjectValue obj)
@@ -1672,12 +1703,32 @@ public static class DefaultConfig
         var type = ReferenceType(context, obj.Properties["type"], "REF_ID");
         if (type is null) return;
 
-        var name = BuiltinActions.AsString(obj.Properties["name"]);
-        var id = context.GetReferenceId(type, name);
-        if (id is not null)
+        var name = ReferenceName(context, obj, "REF_ID");
+        var id = context.TryGetReferenceId(type, name, out var found)
+            ? found
+            : context.DeferReference(type, name);
+        Text(context, new StringValue(id));
+    }
+
+    private static string ReferenceName(BuilderContext context, ObjectValue obj, string directive)
+    {
+        if (obj.Properties.TryGetValue("name", out var nameValue))
         {
-            Text(context, new StringValue(id));
+            return BuiltinActions.AsString(nameValue);
         }
+
+        if (obj.Properties.TryGetValue("id", out var idValue))
+        {
+            return BuiltinActions.AsString(idValue);
+        }
+
+        context.Diagnostics.Warning(
+            $"{directive} ожидает поле name или id.",
+            context.CurrentPosition,
+            null,
+            context.CurrentLength,
+            "docsrc.reference-name");
+        return string.Empty;
     }
 
     private static string? ReferenceType(BuilderContext context, DataValue value, string directive)
