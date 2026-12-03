@@ -1,0 +1,66 @@
+// Проверка value-директив и интерполяции %{...}
+
+#SAMPLE[]
+@RETURN"sample"
+@END
+
+#ECHO"string"
+@RETURN"$"
+@END
+
+#SHOW{"x": "string"}
+@RETURN"$.x"
+@END
+
+#PASS"object"
+@RETURN"$"
+@END
+
+#DATA[]
+@RETURN[
+  {"value": "first"},
+  {"value": "second"}
+]
+@END
+
+#BLOCKRET[]
+@RETURN"возвращённый блок"
+@END
+
+#CAPTION"string"
+@RETURN"Рисунок %{@NEW_ID"image"} – $"
+@END
+
+@H1"Интерполяция"
+
+@H2"Инлайн H3"
+
+%{@H3} Тема А. Продолжение текста темы.
+
+@TEXT"Это число %{@ECHO"42"}, оно было получено через интерполяцию."
+
+@TEXT"пример со сложными конструкциями: %{@DATA[0].value} и %{@DATA | [1].value}."
+
+@TEXT"пример со стилем: &B[до %{@SAMPLE} после]."
+
+@TEXT"без экранирования кавычек: %{@ECHO"text"}."
+
+@TEXT"вложенный JSON: %{@SHOW{"x": "y"}}."
+
+@TEXT"фигурная скобка в JSON: %{@SHOW{"x": "a}b"}}."
+
+@TEXT"pipe внутри JSON-строки: %{@ECHO"a|b"}."
+
+@TEXT"объект через @RETURN: %{@PASS{"value": "passed"}.value}."
+
+@TEXT"новый идентификатор: %{@NEW_ID"image"}; следующий: %{@PEEK_ID"image"}."
+
+@TEXT"макрос с внутренней интерполяцией: %{@CAPTION"подпись"}."
+
+Обычный текст тоже умеет интерполяцию: %{@DATA[1].value}.
+
+Короткая форма: %ECHO"shortcut"% и %DATA[0].value%.
+
+Экранированная короткая форма: %%ECHO"literal"% и литерал %%{@SAMPLE}.
+
+@BLOCKRET

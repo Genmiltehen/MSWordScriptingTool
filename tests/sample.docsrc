@@ -1,4 +1,4 @@
-@INCLUDE"lib.docsrc"
+@INCLUDE"D:\!!GSTU\!tools\word_converter_tool\docsrc_libs\lib.docsrc"
 @TITLE{
   "task": {
     "number": "2",
@@ -22,7 +22,8 @@ consectetur adipiscing elit. Проверочка на парсинг отдел
 laoreet vitae velit id, commodo tincidunt odio. Vivamus vel.
 Текст раздела с обычным абзацем.
 
-@H3"Дополнительный пункт." Здесь текст подпункта.
+@TEXT"%{@H3} Дополнительный пункт. Здесь текст подпункта."
+@TEXT"%H3% Дополнительный пункт 2. Здесь проверка % подстановки."
 
 @FOREACH{"list": ["sample.code"], "dir": "CODE_FILE"}
 
@@ -32,12 +33,19 @@ laoreet vitae velit id, commodo tincidunt odio. Vivamus vel.
 
 тут список:
 
-@UL[
-	"первый маркированный пункт",
-	"второй маркированный пункт"
-]
+@UL{
+  "caption": "Дела на сегодня",
+  "data": [
+    "проснуться",
+    "поесть",
+    "попить",
+    "поделать дела",
+    ["сделать уроки", "прогуляться"],
+    "лечь спать"
+  ]
+}
 
-На рисуноке @PEEK_ID"image" изобоажен логотип.
+На рисунке %{@PEEK_ID"image"} изображен логотип.
 @FIGURE{"path": "logo.png", "caption": "логотип", "id": "logo"}
 
 &B[Полужирный] &I[курсив] &BI[и оба вместе] @NL
@@ -45,10 +53,10 @@ laoreet vitae velit id, commodo tincidunt odio. Vivamus vel.
 
 @H2"Ссылки и таблицы"
 
-Следующий рисунок получит номер @PEEK_ID"image", а ссылка на первый: @REF_ID{"type": "image", "name": "logo"}
+Следующий рисунок получит номер %{@PEEK_ID"image"}, а ссылка на первый: %{@REF_ID{"type": "image", "name": "logo"}}
 
 @BLANK
-Таблица @NEW_ID{"type": "table", "name": "results"} — пример с объединением ячеек;
+Таблица %{@NEW_ID{"type": "table", "name": "results"}} — пример с объединением ячеек;
 @TABLE{
   "header": [
     {"text": "Показатель", "width": "9"},
@@ -63,4 +71,4 @@ laoreet vitae velit id, commodo tincidunt odio. Vivamus vel.
   "meta": {"style": "table"}
 }
 
-обращение к ней: @REF_ID{"type": "table", "name": "results"}
+обращение к ней: %{@REF_ID{"type": "table", "name": "results"}}
