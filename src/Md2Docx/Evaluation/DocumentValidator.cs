@@ -156,15 +156,22 @@ public static class DocumentValidator
         var result = builder.ToString();
         var beforeSpacing = result;
 
-        // Тире между словами всегда отбивается пробелами; дефис внутри слова — нет.
-        result = Regex.Replace(
-            result,
-            @"(?<=[A-Za-zА-Яа-яЁё])\s*–\s*(?=[A-Za-zА-Яа-яЁё])",
-            " – ");
+        // Дефис с пробелами между словами — это тире.
         result = Regex.Replace(
             result,
             @"(?<=[A-Za-zА-Яа-яЁё])\s+-\s+(?=[A-Za-zА-Яа-яЁё])",
-            " – ");
+            "–");
+
+        // Тире между словами без пробелов: добавляем NBSP с двух сторон.
+        result = Regex.Replace(
+            result,
+            @"(?<=[A-Za-zА-Яа-яЁё])–(?=[A-Za-zА-Яа-яЁё])",
+            "\u00A0–\u00A0");
+
+        // Пробелы вокруг тире заменяем на NBSP, чтобы перенос не отрывал тире
+        // от соседнего текста. Несколько пробелов схлопываются в один NBSP.
+        result = Regex.Replace(result, @"[ \t\u00A0]+–", "\u00A0–");
+        result = Regex.Replace(result, @"–[ \t\u00A0]+", "–\u00A0");
 
         if (result != beforeSpacing)
         {
