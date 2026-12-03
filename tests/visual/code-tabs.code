@@ -1,0 +1,14 @@
+public class VisualAudit
+{
+	public int Value { get; set; } = 42;
+
+	public void CheckTabs()
+	{
+		if (Value > 0)
+		{
+			Console.WriteLine("Положительное значение");
+		}
+	}
+
+	// Пустая строка выше и ниже проверяет высоту пустых строк.
+}
