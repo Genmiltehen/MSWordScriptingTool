@@ -126,14 +126,7 @@ public static class Program
     private static ConversionOptions BuildOptions(ConfigRegistry config)
     {
         var options = new ConversionOptions();
-        foreach (var pair in config.Styles)
-        {
-            options.Styles[pair.Key] = pair.Value;
-        }
-        foreach (var pair in config.StyleDefinitions)
-        {
-            options.StyleDefinitions[pair.Key] = pair.Value;
-        }
+        config.ApplyTo(options);
         return options;
     }
 

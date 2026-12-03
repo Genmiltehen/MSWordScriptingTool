@@ -59,31 +59,88 @@ public static class DocxRenderer
             stylesPart.Styles.Append((Style)style.CloneNode(true));
         }
 
+        var numberingIds = BuildNumbering(part, options);
+        var renderContext = new RenderContext(document, part, model, options, diagnostics);
+        foreach (var extension in options.RenderExtensions)
+        {
+            extension.BeforeRender(renderContext);
+        }
+
         var tocEntries = BuildTocEntries(model.Blocks);
-        var engine = new Engine(part, options, diagnostics, tocEntries);
+        var engine = new Engine(part, options, diagnostics, tocEntries, numberingIds);
         for (var i = 0; i < model.Blocks.Count; i++)
         {
             engine.Write(model.Blocks[i], i == model.Blocks.Count - 1);
         }
 
+        // Хуки могут добавить тело/поля до финального sectPr.
+        foreach (var extension in options.RenderExtensions)
+        {
+            extension.AfterRender(renderContext);
+        }
+
         var body = part.Document.Body!;
+        var needsFieldUpdate = engine.NeedsFieldUpdate || renderContext.FieldUpdateRequested;
         var sectionProperties = engine.FinalSectionProperties ?? CreateDefaultSectionProperties();
         engine.FinalizeSections(sectionProperties);
         body.Append(sectionProperties);
 
-        if (DocumentSettingsWriter.HasContent(model.Settings, engine.NeedsFieldUpdate))
+        if (DocumentSettingsWriter.HasContent(model.Settings, needsFieldUpdate))
         {
             var settingsPart = part.DocumentSettingsPart ?? part.AddNewPart<DocumentSettingsPart>();
             settingsPart.Settings ??= new Settings();
             DocumentSettingsWriter.Apply(
                 settingsPart.Settings,
                 model.Settings,
-                engine.NeedsFieldUpdate,
+                needsFieldUpdate,
                 diagnostics);
         }
 
         document.Save();
         WarnValidation(document, diagnostics);
+    }
+
+    private static IReadOnlyDictionary<string, int> BuildNumbering(
+        MainDocumentPart part,
+        ConversionOptions options)
+    {
+        if (options.NumberingDefinitions.Count == 0)
+        {
+            return new Dictionary<string, int>(StringComparer.Ordinal);
+        }
+
+        var numberingPart = part.NumberingDefinitionsPart
+                            ?? part.AddNewPart<NumberingDefinitionsPart>();
+        numberingPart.Numbering ??= new Numbering();
+        var numbering = numberingPart.Numbering;
+
+        var nextAbstract = numbering.Elements<AbstractNum>()
+            .Select(item => item.AbstractNumberId?.Value ?? 0)
+            .DefaultIfEmpty(0)
+            .Max() + 1;
+        var nextInstance = numbering.Elements<NumberingInstance>()
+            .Select(item => item.NumberID?.Value ?? 0)
+            .DefaultIfEmpty(0)
+            .Max() + 1;
+
+        var result = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var pair in options.NumberingDefinitions)
+        {
+            var abstractNum = (AbstractNum)pair.Value.AbstractNum.CloneNode(true);
+            var abstractId = nextAbstract++;
+            abstractNum.AbstractNumberId = abstractId;
+            numbering.Append(abstractNum);
+
+            var instanceId = nextInstance++;
+            numbering.Append(new NumberingInstance(
+                new AbstractNumId { Val = abstractId })
+            {
+                NumberID = instanceId
+            });
+            result[pair.Key] = instanceId;
+        }
+
+        return result;
     }
 
     private static SectionProperties CreateDefaultSectionProperties() =>
@@ -148,8 +205,11 @@ public static class DocxRenderer
         private readonly ConversionOptions _options;
         private readonly DiagnosticBag _diagnostics;
         private readonly IReadOnlyList<TocEntry> _tocEntries;
+        private readonly IReadOnlyDictionary<string, int> _numberingIds;
         private readonly Dictionary<ParagraphBlock, string> _headingBookmarks =
             new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<string, Stack<string>> _bookmarkIdsByName =
+            new(StringComparer.Ordinal);
         private readonly List<SectionProperties> _sections = [];
         private uint _nextDrawingId = 1;
         private int _nextBookmarkId = 1;
@@ -162,12 +222,14 @@ public static class DocxRenderer
             MainDocumentPart part,
             ConversionOptions options,
             DiagnosticBag diagnostics,
-            IReadOnlyList<TocEntry> tocEntries)
+            IReadOnlyList<TocEntry> tocEntries,
+            IReadOnlyDictionary<string, int> numberingIds)
         {
             _part = part;
             _options = options;
             _diagnostics = diagnostics;
             _tocEntries = tocEntries;
+            _numberingIds = numberingIds;
             foreach (var entry in tocEntries)
             {
                 _headingBookmarks[entry.Block] = entry.Bookmark;
@@ -191,6 +253,12 @@ public static class DocxRenderer
                 case ParagraphBlock paragraph:
                     WriteParagraph(paragraph);
                     break;
+                case RawBlock raw:
+                    foreach (var element in RawXmlParser.Parse(raw.Xml, _diagnostics))
+                    {
+                        _part.Document!.Body!.Append(element);
+                    }
+                    break;
                 case ListBlock list:
                     WriteList(list);
                     break;
@@ -203,8 +271,11 @@ public static class DocxRenderer
                 case PageBreakBlock:
                     WritePageBreak();
                     break;
-                case SectionBreakBlock:
-                    WriteSectionBreak();
+                case SectionBreakBlock sectionBreak:
+                    WriteSectionBreak(sectionBreak.Properties);
+                    break;
+                case FinalSectionBlock finalSection:
+                    FinalSectionProperties = (SectionProperties)finalSection.Properties.CloneNode(true);
                     break;
                 case TableBlock table:
                     WriteTable(table);
@@ -1055,6 +1126,15 @@ public static class DocxRenderer
         private void WriteParagraph(ParagraphBlock block)
         {
             var paragraph = NewParagraph(block.StyleKey ?? "body");
+            if (block.Numbering is { } numbering
+                && _numberingIds.TryGetValue(numbering.Key, out var numberingId))
+            {
+                paragraph.GetFirstChild<ParagraphProperties>()!.Append(
+                    new NumberingProperties(
+                        new NumberingLevelReference { Val = numbering.Level },
+                        new NumberingId { Val = numberingId }));
+            }
+
             string? bookmark = null;
             string? bookmarkId = null;
             if (_headingBookmarks.TryGetValue(block, out var name))
@@ -1064,9 +1144,19 @@ public static class DocxRenderer
                 paragraph.Append(new BookmarkStart { Id = bookmarkId, Name = bookmark });
             }
 
-            foreach (var run in block.Runs)
+            if (block.Inlines is not null)
             {
-                paragraph.Append(BuildRun(run));
+                foreach (var inline in block.Inlines)
+                {
+                    AppendInline(paragraph, inline);
+                }
+            }
+            else
+            {
+                foreach (var run in block.Runs)
+                {
+                    paragraph.Append(BuildRun(run));
+                }
             }
 
             if (bookmarkId is not null)
@@ -1075,6 +1165,90 @@ public static class DocxRenderer
             }
 
             _part.Document!.Body!.Append(paragraph);
+        }
+
+        private void AppendInline(Paragraph paragraph, IInlineContent inline)
+        {
+            switch (inline)
+            {
+                case TextRun run:
+                    paragraph.Append(BuildRun(run));
+                    break;
+
+                case FieldInline field:
+                    paragraph.Append(new Run(new FieldChar
+                    {
+                        FieldCharType = FieldCharValues.Begin,
+                        Dirty = field.Dirty
+                    }));
+                    paragraph.Append(new Run(new FieldCode(field.Instruction)
+                    {
+                        Space = SpaceProcessingModeValues.Preserve
+                    }));
+                    paragraph.Append(new Run(new FieldChar { FieldCharType = FieldCharValues.Separate }));
+                    if (!string.IsNullOrEmpty(field.ResultText))
+                    {
+                        paragraph.Append(new Run(new Text(field.ResultText)
+                        {
+                            Space = SpaceProcessingModeValues.Preserve
+                        }));
+                    }
+                    paragraph.Append(new Run(new FieldChar { FieldCharType = FieldCharValues.End }));
+                    NeedsFieldUpdate |= field.Dirty;
+                    break;
+
+                case SimpleFieldInline simple:
+                    {
+                        var field = new SimpleField { Instruction = simple.Instruction };
+                        if (!string.IsNullOrEmpty(simple.ResultText))
+                        {
+                            field.Append(new Run(new Text(simple.ResultText)
+                            {
+                                Space = SpaceProcessingModeValues.Preserve
+                            }));
+                        }
+                        paragraph.Append(field);
+                        NeedsFieldUpdate = true;
+                        break;
+                    }
+
+                case BookmarkStartInline start:
+                    {
+                        var id = (_nextBookmarkId++).ToString(
+                            System.Globalization.CultureInfo.InvariantCulture);
+                        if (!_bookmarkIdsByName.TryGetValue(start.Name, out var stack))
+                        {
+                            stack = new Stack<string>();
+                            _bookmarkIdsByName[start.Name] = stack;
+                        }
+                        stack.Push(id);
+                        paragraph.Append(new BookmarkStart { Id = id, Name = start.Name });
+                        break;
+                    }
+
+                case BookmarkEndInline end:
+                    if (_bookmarkIdsByName.TryGetValue(end.Name, out var ids) && ids.Count > 0)
+                    {
+                        paragraph.Append(new BookmarkEnd { Id = ids.Pop() });
+                    }
+                    else
+                    {
+                        _diagnostics.Warning(
+                            $"BOOKMARK: закрытие незарегистрированной закладки «{end.Name}».",
+                            SourcePosition.Start,
+                            null,
+                            0,
+                            "docsrc.bookmark");
+                    }
+                    break;
+
+                case RawInline raw:
+                    foreach (var element in RawXmlParser.Parse(raw.Xml, _diagnostics))
+                    {
+                        paragraph.Append(element);
+                    }
+                    break;
+            }
         }
 
         private void WriteList(ListBlock block)
@@ -1246,9 +1420,19 @@ public static class DocxRenderer
                     }
                     if (!cell.IsVerticalContinuation)
                     {
-                        foreach (var run in cell.Runs)
+                        if (cell.Inlines is not null)
                         {
-                            paragraph.Append(BuildRun(run));
+                            foreach (var inline in cell.Inlines)
+                            {
+                                AppendInline(paragraph, inline);
+                            }
+                        }
+                        else
+                        {
+                            foreach (var run in cell.Runs)
+                            {
+                                paragraph.Append(BuildRun(run));
+                            }
                         }
                     }
                     tableCell.Append(paragraph);
@@ -1288,9 +1472,11 @@ public static class DocxRenderer
         private void WritePageBreak() =>
             _part.Document!.Body!.Append(new Paragraph(new Run(new Break { Type = BreakValues.Page })));
 
-        private void WriteSectionBreak()
+        private void WriteSectionBreak(SectionProperties? properties = null)
         {
-            var section = CreateDefaultSectionProperties();
+            var section = properties is null
+                ? CreateDefaultSectionProperties()
+                : (SectionProperties)properties.CloneNode(true);
             _sections.Add(section);
 
             if (_pageNumberBoundaryPending)

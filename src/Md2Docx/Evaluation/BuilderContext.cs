@@ -54,6 +54,10 @@ public sealed class BuilderContext
 
     public DocumentModel Document { get; } = new();
 
+    /// <summary>Состояние в пределах одного вычисления документа (для @LOAD/директив).</summary>
+    public IDictionary<string, object?> State { get; } =
+        new Dictionary<string, object?>(StringComparer.Ordinal);
+
     public List<string> Trace { get; } = [];
 
     public IIncludeEvaluator? IncludeEvaluator { get; set; }

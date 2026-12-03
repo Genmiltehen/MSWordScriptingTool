@@ -2,6 +2,7 @@ using System.Reflection;
 using DocumentFormat.OpenXml.Wordprocessing;
 using Md2Docx.Evaluation;
 using Md2Docx.Language;
+using Md2Docx.Rendering;
 using Md2Docx;
 
 namespace Md2Docx.Configuration;
@@ -37,6 +38,10 @@ public static class ConfigLoader
         foreach (var type in GetConfigTypes(assembly))
         {
             var instance = CreateInstance(type);
+            if (instance is IRenderExtension extension)
+            {
+                registry.RenderExtensions.Add(extension);
+            }
 
             foreach (var attribute in type.GetCustomAttributes<StyleMappingAttribute>())
             {

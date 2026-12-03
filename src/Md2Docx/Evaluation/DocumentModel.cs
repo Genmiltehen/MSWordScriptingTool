@@ -1,6 +1,28 @@
+using DocumentFormat.OpenXml.Wordprocessing;
 using Md2Docx.Configuration;
 
 namespace Md2Docx.Evaluation;
+
+/// <summary>Элемент внутри абзаца: текст, поле, закладка или raw OOXML.</summary>
+public interface IInlineContent
+{
+}
+
+/// <summary>Пользовательский закладка/поле/raw OOXML.</summary>
+public sealed record FieldInline(
+    string Instruction,
+    string? ResultText = null,
+    bool Dirty = true) : IInlineContent;
+
+public sealed record SimpleFieldInline(
+    string Instruction,
+    string ResultText) : IInlineContent;
+
+public sealed record BookmarkStartInline(string Name) : IInlineContent;
+
+public sealed record BookmarkEndInline(string Name) : IInlineContent;
+
+public sealed record RawInline(string Xml) : IInlineContent;
 
 /// <summary>Диапазон исходного маркера, поглощённого при слипании run'ов.</summary>
 public sealed record StyleMarkerSpan(
@@ -14,7 +36,7 @@ public sealed record StyleMarkerSpan(
 /// Run с текстом и набором модификаторов. Поля source/marker нужны внешним API (например LSP),
 /// чтобы видеть, какой именно маркер и в каком месте исходного @TEXT задал стиль.
 /// </summary>
-public sealed class TextRun
+public sealed class TextRun : IInlineContent
 {
     public TextRun(string text, bool bold = false, bool italic = false)
     {
@@ -78,7 +100,17 @@ public sealed class TextRun
 
 public abstract record DocumentBlock;
 
-public sealed record ParagraphBlock(List<TextRun> Runs, string? StyleKey = null) : DocumentBlock;
+/// <summary>Ссылка на определение нумерации из ConversionOptions/ConfigRegistry.</summary>
+public sealed record ParagraphNumbering(string Key, int Level = 0);
+
+public sealed record ParagraphBlock(
+    List<TextRun> Runs,
+    string? StyleKey = null,
+    IReadOnlyList<IInlineContent>? Inlines = null,
+    ParagraphNumbering? Numbering = null) : DocumentBlock;
+
+/// <summary>Произвольный OOXML-блок (w:p, w:tbl, m:oMathPara и т. п.).</summary>
+public sealed record RawBlock(string Xml) : DocumentBlock;
 
 /// <summary>Пункт списка с уровнем вложенности (0 — корневой).</summary>
 public sealed record ListItem(string Text, int Level);
@@ -103,8 +135,11 @@ public sealed record IncludedDocumentBlock(
 
 public sealed record PageBreakBlock : DocumentBlock;
 
-/// <summary>Разрыв раздела со следующей страницы.</summary>
-public sealed record SectionBreakBlock : DocumentBlock;
+/// <summary>Разрыв раздела; свойства можно задать вручную (A3, landscape, поля).</summary>
+public sealed record SectionBreakBlock(SectionProperties? Properties = null) : DocumentBlock;
+
+/// <summary>Финальная sectPr документа; должна идти последней.</summary>
+public sealed record FinalSectionBlock(SectionProperties Properties) : DocumentBlock;
 
 /// <summary>Заголовок «СОДЕРЖАНИЕ» и поле TOC для обновления в Word.</summary>
 public sealed record TableOfContentsBlock(string Title) : DocumentBlock;
@@ -143,7 +178,8 @@ public sealed class TableCellBlock
         int rowSpan = 1,
         TableCellAlignment? alignment = null,
         bool isHeader = false,
-        bool isVerticalContinuation = false)
+        bool isVerticalContinuation = false,
+        IReadOnlyList<IInlineContent>? inlines = null)
     {
         Runs = runs;
         ColumnSpan = Math.Max(1, columnSpan);
@@ -151,9 +187,12 @@ public sealed class TableCellBlock
         Alignment = alignment;
         IsHeader = isHeader;
         IsVerticalContinuation = isVerticalContinuation;
+        Inlines = inlines;
     }
 
     public List<TextRun> Runs { get; }
+
+    public IReadOnlyList<IInlineContent>? Inlines { get; }
 
     public int ColumnSpan { get; }
 

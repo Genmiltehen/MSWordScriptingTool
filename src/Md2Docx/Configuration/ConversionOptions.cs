@@ -1,4 +1,5 @@
 using DocumentFormat.OpenXml.Wordprocessing;
+using Md2Docx.Rendering;
 
 namespace Md2Docx.Configuration;
 
@@ -37,6 +38,13 @@ public sealed class ConversionOptions
 
     /// <summary>Явные определения стилей, создаваемые в новом DOCX.</summary>
     public Dictionary<string, Style> StyleDefinitions { get; set; } = new(StringComparer.Ordinal);
+
+    /// <summary>Определения Word-нумерации по логическим ключам.</summary>
+    public Dictionary<string, NumberingDefinition> NumberingDefinitions { get; } =
+        new(StringComparer.Ordinal);
+
+    /// <summary>Хуки, вызываемые до/после рендера.</summary>
+    public List<IRenderExtension> RenderExtensions { get; } = [];
 
     public int MaxEvaluationDepth { get; set; } = 100;
 }

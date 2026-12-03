@@ -160,17 +160,9 @@ public sealed class Evaluator : IIncludeEvaluator, IValueEvaluator, IAssemblyLoa
             _context.Config.MergeFrom(delta);
             _registry.RegisterConfig(delta);
 
-            // Рендерер читает стили из Options; конфиг, загруженный после
-            // создания компилятора, нужно продублировать сюда.
-            foreach (var pair in delta.Styles)
-            {
-                _context.Options.Styles[pair.Key] = pair.Value;
-            }
-
-            foreach (var pair in delta.StyleDefinitions)
-            {
-                _context.Options.StyleDefinitions[pair.Key] = pair.Value;
-            }
+            // Рендерер читает стили/нумерацию/хуки из Options; конфиг,
+            // загруженный после создания компилятора, дублируем сюда.
+            delta.ApplyTo(_context.Options);
 
             _context.Trace.Add(
                 $"{_sourceName}: @LOAD {full} -> {delta.Directives.Count} directive(s), "

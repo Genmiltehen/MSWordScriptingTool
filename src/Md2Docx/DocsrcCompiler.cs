@@ -19,14 +19,7 @@ public sealed class DocsrcCompiler
         // (особенно в LSP) влиять на конфиг других документов.
         Config = config is null ? ConfigLoader.Load() : config.Clone();
 
-        foreach (var pair in Config.Styles)
-        {
-            Options.Styles[pair.Key] = pair.Value;
-        }
-        foreach (var pair in Config.StyleDefinitions)
-        {
-            Options.StyleDefinitions[pair.Key] = pair.Value;
-        }
+        Config.ApplyTo(Options);
     }
 
     public ConversionOptions Options { get; }

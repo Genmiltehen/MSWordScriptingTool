@@ -1,6 +1,7 @@
 using DocumentFormat.OpenXml.Wordprocessing;
 using Md2Docx.Evaluation;
 using Md2Docx.Language;
+using Md2Docx.Rendering;
 
 namespace Md2Docx.Configuration;
 
@@ -31,7 +32,41 @@ public sealed class ConfigRegistry
     /// <summary>Идентификатор стиля -> явное определение стиля Open XML.</summary>
     public Dictionary<string, Style> StyleDefinitions { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>Логический ключ -> определение Word-нумерации.</summary>
+    public Dictionary<string, NumberingDefinition> NumberingDefinitions { get; } =
+        new(StringComparer.Ordinal);
+
+    /// <summary>Хуки рендера из конфигурационных сборок.</summary>
+    public List<IRenderExtension> RenderExtensions { get; } = [];
+
     public System.Reflection.Assembly? SourceAssembly { get; set; }
+
+    /// <summary>Переносит все данные конфига в параметры конкретного документа.</summary>
+    public void ApplyTo(ConversionOptions options)
+    {
+        foreach (var pair in Styles)
+        {
+            options.Styles[pair.Key] = pair.Value;
+        }
+
+        foreach (var pair in StyleDefinitions)
+        {
+            options.StyleDefinitions[pair.Key] = pair.Value;
+        }
+
+        foreach (var pair in NumberingDefinitions)
+        {
+            options.NumberingDefinitions[pair.Key] = pair.Value;
+        }
+
+        foreach (var extension in RenderExtensions)
+        {
+            if (!options.RenderExtensions.Contains(extension))
+            {
+                options.RenderExtensions.Add(extension);
+            }
+        }
+    }
 
     /// <summary>Добавляет содержимое другого конфига. Поздние определения перекрывают ранние.</summary>
     public void MergeFrom(ConfigRegistry other)
@@ -50,6 +85,13 @@ public sealed class ConfigRegistry
         {
             StyleDefinitions[pair.Key] = pair.Value;
         }
+
+        foreach (var pair in other.NumberingDefinitions)
+        {
+            NumberingDefinitions[pair.Key] = pair.Value;
+        }
+
+        RenderExtensions.AddRange(other.RenderExtensions);
 
         SourceAssembly ??= other.SourceAssembly;
     }
@@ -72,6 +114,13 @@ public sealed class ConfigRegistry
         {
             clone.StyleDefinitions[pair.Key] = pair.Value;
         }
+
+        foreach (var pair in NumberingDefinitions)
+        {
+            clone.NumberingDefinitions[pair.Key] = pair.Value;
+        }
+
+        clone.RenderExtensions.AddRange(RenderExtensions);
 
         return clone;
     }
