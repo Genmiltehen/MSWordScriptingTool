@@ -72,7 +72,7 @@ public static class ConfigLoader
 
             foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static))
             {
-                if (method.GetCustomAttribute<DirectiveAttribute>() is { } directive)
+                foreach (var directive in method.GetCustomAttributes<DirectiveAttribute>())
                 {
                     var signature = directive.Signature is null
                         ? new SignatureValue("any")
@@ -107,7 +107,7 @@ public static class ConfigLoader
                         handler));
                 }
 
-                if (method.GetCustomAttribute<DirectiveValueAttribute>() is { } directiveValue)
+                foreach (var directiveValue in method.GetCustomAttributes<DirectiveValueAttribute>())
                 {
                     var signature = directiveValue.Signature is null
                         ? new SignatureValue("any")

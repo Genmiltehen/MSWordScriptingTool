@@ -587,16 +587,20 @@ public sealed class Evaluator : IIncludeEvaluator, IValueEvaluator, IAssemblyLoa
             return;
         }
 
-        if (!obj.Properties.TryGetValue("list", out var listValue) || listValue is not ArrayValue list)
+        if (!obj.Properties.TryGetValue("list", out var listValue) || listValue is null)
         {
             _context.Diagnostics.Warning(
-                "FOREACH: поле list должно быть массивом или путём к массиву.",
+                "FOREACH: поле list должно быть массивом, путём к массиву или GLOB-объектом.",
                 expression.Position,
                 _sourceName,
                 expression.Length,
                 "docsrc.foreach-list");
             return;
         }
+
+        var list = listValue is ArrayValue array
+            ? array
+            : GlobResolver.Resolve(_context, listValue);
 
         if (!obj.Properties.TryGetValue("dir", out var dirValue)
             || dirValue is not StringValue dirString

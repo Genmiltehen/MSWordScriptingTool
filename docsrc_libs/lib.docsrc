@@ -36,21 +36,9 @@
 @STYLE{"type": "title", "text": "Гомель 2026"}
 @END
 
-#FIGURE{"path": "string", "caption": "string"}
-@BLANK
-@IMAGE"$.path"
-@BLANK
-@STYLE{"type": "center", "text": "Рисунок %{@NEW_ID"image"} – $.caption"}
-@BLANK
-@END
-
-#FIGURE{"path": "string", "caption": "string", "id": "string"}
-@BLANK
-@IMAGE"$.path"
-@BLANK
-@STYLE{"type": "center", "text": "Рисунок %{@NEW_ID{"type": "image", "name": "$.id"}} – $.caption"}
-@BLANK
-@END
+// Рисунок теперь встроен в ядро: @FIGURE{"path": "...", "caption": "..."}.
+// Старые документы продолжают работать: подпись и номер добавляются ядром.
+// @FIGURE сам ставит пустые абзацы до и после; отключить — "blank": "false".
 
 // Заменяет устаревшую директиву @PARSE_CODE. Вызывать через @FOREACH:
 // @FOREACH{"list": ["sample.code"], "dir": "CODE_FILE"}
@@ -135,8 +123,8 @@
 @FOREACH{"list": "$", "dir": "TABLE"}
 @END
 
-// Каждый элемент — аргумент уже существующего #FIGURE
-// (с полем id или без него — сработает нужная перегрузка).
+// Каждый элемент — аргумент встроенного @FIGURE
+// (с полем id или без него).
 #FIGURES["object", "..."]
 @FOREACH{"list": "$", "dir": "FIGURE"}
 @END

@@ -3,7 +3,7 @@ namespace Md2Docx.Configuration;
 [AttributeUsage(AttributeTargets.Class, AllowMultiple = false)]
 public sealed class DocsrcConfigAttribute : Attribute;
 
-[AttributeUsage(AttributeTargets.Method, AllowMultiple = false)]
+[AttributeUsage(AttributeTargets.Method, AllowMultiple = true)]
 public sealed class DirectiveAttribute(string name, string? signature = null) : Attribute
 {
     public string Name { get; } = name;

@@ -13,7 +13,12 @@ namespace Md2Docx.Configuration;
 [StyleMapping("heading3", "Heading3")]
 [StyleMapping("body", "Body")]
 [StyleMapping("codeBlock", "CodeBlock")]
+[StyleMapping("codeBlock11", "CodeBlock11")]
+[StyleMapping("codeBlock12", "CodeBlock12")]
+[StyleMapping("listingCaption", "ListingCaption")]
 [StyleMapping("imageCaption", "ImageCaption")]
+[StyleMapping("figureLegend", "FigureLegend")]
+[StyleMapping("tableCaption", "TableCaption")]
 [StyleMapping("center", "Title")]
 [StyleMapping("title", "Title")]
 [StyleMapping("titleBold", "TitleBold")]
@@ -186,15 +191,77 @@ public static class DefaultConfig
                     new FontSize { Val = "20" },
                     new FontSizeComplexScript { Val = "20" }));
 
+        yield return ParagraphStyle("CodeBlock11", "Код 11", "Normal")
+            .With(
+                new StyleParagraphProperties(
+                    new SpacingBetweenLines
+                    {
+                        After = "0",
+                        Before = "0",
+                        Line = "240",
+                        LineRule = LineSpacingRuleValues.Auto
+                    },
+                    new Indentation { FirstLine = "0", Left = "0" },
+                    new Justification { Val = JustificationValues.Left }),
+                new StyleRunProperties(
+                    new RunFonts
+                    {
+                        Ascii = "Courier New",
+                        HighAnsi = "Courier New",
+                        EastAsia = "Times New Roman",
+                        ComplexScript = "Courier New"
+                    },
+                    new FontSize { Val = "22" },
+                    new FontSizeComplexScript { Val = "22" }));
+
+        yield return ParagraphStyle("CodeBlock12", "Код 12", "Normal")
+            .With(
+                new StyleParagraphProperties(
+                    new SpacingBetweenLines
+                    {
+                        After = "0",
+                        Before = "0",
+                        Line = "240",
+                        LineRule = LineSpacingRuleValues.Auto
+                    },
+                    new Indentation { FirstLine = "0", Left = "0" },
+                    new Justification { Val = JustificationValues.Left }),
+                new StyleRunProperties(
+                    new RunFonts
+                    {
+                        Ascii = "Courier New",
+                        HighAnsi = "Courier New",
+                        EastAsia = "Times New Roman",
+                        ComplexScript = "Courier New"
+                    },
+                    new FontSize { Val = "24" },
+                    new FontSizeComplexScript { Val = "24" }));
+
+        yield return ParagraphStyle("ListingCaption", "Подпись листинга", "Body")
+            .With(
+                new StyleParagraphProperties(
+                    new KeepNext(),
+                    new Indentation { Left = "0", FirstLine = DefaultConfig.FirstLineIndentTwips.ToString() },
+                    new Justification { Val = JustificationValues.Left }));
+
         yield return ParagraphStyle("ImageCaption", "Рисунок", "Normal")
             .With(
                 new StyleParagraphProperties(
                     new Indentation { FirstLine = "0", Left = "0" },
-                    new Justification { Val = JustificationValues.Center }),
-                new StyleRunProperties(
-                    new Italic(),
-                    new FontSize { Val = "28" },
-                    new FontSizeComplexScript { Val = "28" }));
+                    new Justification { Val = JustificationValues.Center }));
+
+        yield return ParagraphStyle("FigureLegend", "Легенда рисунка", "Normal")
+            .With(
+                new StyleParagraphProperties(
+                    new Indentation { FirstLine = "0", Left = "0" },
+                    new Justification { Val = JustificationValues.Left }));
+
+        yield return ParagraphStyle("TableCaption", "О. Подпись таблицы", "Normal")
+            .With(
+                new StyleParagraphProperties(
+                    new KeepNext(),
+                    new Indentation { FirstLine = "0", Left = "0" },
+                    new Justification { Val = JustificationValues.Left }));
 
         // Титульный лист: центрирование без отступа первой строки.
         yield return ParagraphStyle("Title", "Титул", "Normal")
@@ -500,6 +567,7 @@ public static class DefaultConfig
     // последовательно вызывает директиву dir с каждым элементом list.
     // Без map элемент передаётся как весь аргумент вызова.
     [Directive("FOREACH", "{\"list\": \"string|array\", \"dir\": \"string\"}")]
+    [Directive("FOREACH", "{\"list\": \"object\", \"dir\": \"string\"}")]
     public static void ForEach(BuilderContext context, DataValue argument)
     {
         // Реальная работа выполняется в Evaluator.EvaluateForEach.
@@ -508,6 +576,7 @@ public static class DefaultConfig
     // С map для каждого элемента собирается объект: "#" — сам элемент,
     // "#.field" — поле элемента; "$" по-прежнему ссылается на корень #-макроса.
     [Directive("FOREACH", "{\"list\": \"string|array\", \"dir\": \"string\", \"map\": \"object\"}")]
+    [Directive("FOREACH", "{\"list\": \"object\", \"dir\": \"string\", \"map\": \"object\"}")]
     public static void ForEachMapped(BuilderContext context, DataValue argument)
     {
         // Реальная работа выполняется в Evaluator.EvaluateForEach.
@@ -581,6 +650,294 @@ public static class DefaultConfig
         context.Document.Add(ListModelBuilder.Build(caption, data, context));
     }
 
+    [Directive("OL", "[\"string|array\", \"...\"]")]
+    public static void Ol(BuilderContext context, DataValue argument) =>
+        context.Document.Add(ListModelBuilder.BuildOrdered(null, argument, context));
+
+    [Directive("OL", "{\"caption\": \"string\", \"data\": [\"string|array\", \"...\"]}")]
+    public static void OlCaptioned(BuilderContext context, DataValue argument)
+    {
+        if (argument is not ObjectValue obj)
+        {
+            context.Diagnostics.Warning(
+                "OL ожидает объект {\"caption\": \"string\", \"data\": [...]}.",
+                context.CurrentPosition,
+                null,
+                context.CurrentLength,
+                "docsrc.ol-argument");
+            return;
+        }
+
+        var caption = obj.Properties.TryGetValue("caption", out var c) ? c : null;
+        var data = obj.Properties.TryGetValue("data", out var d) ? d : new ArrayValue([]);
+        context.Document.Add(ListModelBuilder.BuildOrdered(caption, data, context));
+    }
+
+    [Directive("FIGURE", "\"string|object\"")]
+    public static void Figure(BuilderContext context, DataValue argument)
+    {
+        var obj = argument as ObjectValue;
+        string? path = argument is StringValue pathValue
+            ? pathValue.Value
+            : obj is not null
+                ? ReadStringOption(obj, "path", string.Empty, context)
+                : null;
+
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            context.Diagnostics.Warning(
+                "FIGURE ожидает непустой путь к изображению.",
+                context.CurrentPosition,
+                null,
+                context.CurrentLength,
+                "docsrc.figure-path");
+            return;
+        }
+
+        var full = context.ResolvePath(path);
+        if (!context.FileExists(full))
+        {
+            context.Diagnostics.Warning(
+                $"Изображение не найдено: {full}",
+                context.CurrentPosition,
+                null,
+                context.CurrentLength,
+                "docsrc.figure-not-found");
+            return;
+        }
+
+        var caption = ReadStringOption(obj, "caption", string.Empty, context);
+        caption = string.IsNullOrWhiteSpace(caption)
+            ? null
+            : TextInterpolator.Expand(caption, context);
+
+        var name = ReadStringOption(obj, "id", string.Empty, context);
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            name = ReadStringOption(obj, "name", string.Empty, context);
+        }
+
+        var numberEnabled = true;
+        if (obj?.Properties.TryGetValue("number", out var numberValue) == true)
+        {
+            var raw = BuiltinActions.AsString(numberValue).Trim().ToLowerInvariant();
+            numberEnabled = raw is not ("none" or "false" or "0" or "off" or "no");
+        }
+
+        string? number = null;
+        if (numberEnabled && caption is not null)
+        {
+            number = context.NewReferenceId("image", string.IsNullOrWhiteSpace(name) ? null : name);
+        }
+
+        double? width = null;
+        if (obj?.Properties.TryGetValue("width", out var widthValue) == true)
+        {
+            var raw = BuiltinActions.AsString(widthValue).Replace(',', '.');
+            if (double.TryParse(raw, System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out var cm)
+                && cm > 0)
+            {
+                width = cm;
+            }
+            else
+            {
+                context.Diagnostics.Warning(
+                    $"FIGURE: неверная ширина «{raw}» (ожидается сантиметры).",
+                    context.CurrentPosition,
+                    null,
+                    context.CurrentLength,
+                    "docsrc.figure-width");
+            }
+        }
+
+        var rotation = 0;
+        if (obj?.Properties.TryGetValue("rotate", out var rotateValue) == true
+            || obj?.Properties.TryGetValue("rotation", out rotateValue) == true)
+        {
+            var raw = BuiltinActions.AsString(rotateValue);
+            if (int.TryParse(raw, out var degrees))
+            {
+                rotation = degrees;
+            }
+            else
+            {
+                context.Diagnostics.Warning(
+                    $"FIGURE: неверный угол поворота «{raw}».",
+                    context.CurrentPosition,
+                    null,
+                    context.CurrentLength,
+                    "docsrc.figure-rotation");
+            }
+        }
+
+        var legend = ReadStringOption(obj, "legend", string.Empty, context);
+        legend = string.IsNullOrWhiteSpace(legend)
+            ? null
+            : TextInterpolator.Expand(legend, context);
+
+        var keepNext = ReadBoolOption(obj, "keepNext", true, context);
+        var newPage = ReadBoolOption(obj, "newPage", false, context);
+        var blank = ReadBoolOption(obj, "blank", true, context);
+        if (obj?.Properties.TryGetValue("pageBreak", out var pageBreakValue) == true)
+        {
+            newPage = ReadBoolOption(
+                new ObjectValue(new Dictionary<string, DataValue> { ["pageBreak"] = pageBreakValue }),
+                "pageBreak",
+                newPage,
+                context);
+        }
+
+        if (obj is not null)
+        {
+            foreach (var key in obj.Properties.Keys)
+            {
+                if (key is not ("path" or "caption" or "id" or "name" or "number"
+                    or "width" or "rotate" or "rotation" or "legend" or "keepNext"
+                    or "newPage" or "pageBreak" or "blank"))
+                {
+                    context.Diagnostics.Warning(
+                        $"FIGURE: неизвестное поле «{key}».",
+                        context.CurrentPosition,
+                        null,
+                        context.CurrentLength,
+                        "docsrc.figure-field");
+                }
+            }
+        }
+
+        context.Document.Add(new FigureBlock(
+            full,
+            caption,
+            number,
+            new FigureOptions(width, rotation, legend, keepNext, newPage, numberEnabled, blank)));
+    }
+
+    [Directive("APPENDIX", "object")]
+    public static void Appendix(BuilderContext context, DataValue argument)
+    {
+        if (argument is not ObjectValue obj)
+        {
+            context.Diagnostics.Warning(
+                "APPENDIX ожидает объект { letter, title, type, name, font }.",
+                context.CurrentPosition,
+                null,
+                context.CurrentLength,
+                "docsrc.appendix-argument");
+            return;
+        }
+
+        foreach (var key in obj.Properties.Keys)
+        {
+            if (key is not ("letter" or "title" or "type" or "name" or "font"))
+            {
+                context.Diagnostics.Warning(
+                    $"APPENDIX: неизвестное поле «{key}».",
+                    context.CurrentPosition,
+                    null,
+                    context.CurrentLength,
+                    "docsrc.appendix-field");
+            }
+        }
+
+        var title = ReadStringOption(obj, "title", string.Empty, context).Trim();
+        if (title.Length == 0)
+        {
+            context.Diagnostics.Warning(
+                "APPENDIX: поле title обязательно.",
+                context.CurrentPosition,
+                null,
+                context.CurrentLength,
+                "docsrc.appendix-title");
+            return;
+        }
+
+        var letter = ReadStringOption(obj, "letter", string.Empty, context);
+        var type = ReadStringOption(obj, "type", string.Empty, context).Trim();
+        var name = ReadStringOption(obj, "name", string.Empty, context).Trim();
+        var font = ReadStringOption(obj, "font", string.Empty, context).Trim();
+
+        // Приложение всегда начинается с новой страницы; @BLANK не нужен.
+        NewPage(context, argument);
+        var appendixLetter = context.EnterAppendix(letter, name);
+
+        var headingText = $"ПРИЛОЖЕНИЕ {appendixLetter}\n{TextInterpolator.Expand(title, context)}";
+        var headingRuns = BuiltinActions.CreateRuns(context, headingText);
+        if (font is { Length: > 0 })
+        {
+            if (int.TryParse(font, out var points) && points is >= 6 and <= 72)
+            {
+                foreach (var run in headingRuns)
+                {
+                    run.FontSizePoints = points;
+                }
+            }
+            else
+            {
+                context.Diagnostics.Warning(
+                    $"APPENDIX: неверный размер шрифта «{font}» (ожидается 6–72 pt).",
+                    context.CurrentPosition,
+                    null,
+                    context.CurrentLength,
+                    "docsrc.appendix-font");
+            }
+        }
+        context.Document.Add(new ParagraphBlock(headingRuns, "heading1"));
+
+        if (type.Length > 0)
+        {
+            context.Document.Add(new ParagraphBlock(
+                BuiltinActions.CreateRuns(context, $"({type})"),
+                "title"));
+        }
+    }
+
+    [DirectiveValue("APPENDIX_REF", "\"string\"")]
+    public static DataValue? AppendixRef(BuilderContext context, DataValue argument)
+    {
+        var key = BuiltinActions.AsString(argument).Trim();
+        if (key.Length == 0)
+        {
+            context.Diagnostics.Warning(
+                "APPENDIX_REF требует имя или букву приложения.",
+                context.CurrentPosition,
+                null,
+                context.CurrentLength,
+                "docsrc.appendix-ref");
+            return new StringValue("приложение ?");
+        }
+
+        var letter = context.GetAppendixLetter(key);
+        if (letter is null)
+        {
+            var candidate = key.ToUpperInvariant();
+            if (BuilderContext.AppendixAlphabet.Contains(candidate, StringComparer.Ordinal))
+            {
+                letter = candidate;
+            }
+        }
+
+        if (letter is null)
+        {
+            context.Diagnostics.Warning(
+                $"APPENDIX_REF: приложение «{key}» не найдено.",
+                context.CurrentPosition,
+                null,
+                context.CurrentLength,
+                "docsrc.appendix-ref");
+            return new StringValue("приложение ?");
+        }
+
+        return new StringValue($"приложение {letter}");
+    }
+
+    [Directive("APPENDIX_SECTION", "[]")]
+    public static void AppendixSection(BuilderContext context, DataValue argument)
+    {
+        // Разрыв страницы внутри приложения без смены буквы и счётчиков.
+        AddPageBreak(context);
+    }
+
     [Directive("IMAGE", "\"string|object\"")]
     public static void Image(BuilderContext context, DataValue argument)
     {
@@ -594,6 +951,214 @@ public static class DefaultConfig
             return;
         }
         context.Document.Add(new ImageBlock(full));
+    }
+
+    [Directive("LISTING", "\"string|object\"")]
+    public static void Listing(BuilderContext context, DataValue argument)
+    {
+        var path = PathFrom(argument, context);
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return;
+        }
+
+        var full = context.ResolvePath(path);
+        if (!context.FileExists(full))
+        {
+            context.Diagnostics.Warning(
+                $"Файл листинга не найден: {full}",
+                context.CurrentPosition,
+                null,
+                context.CurrentLength,
+                "docsrc.listing-not-found");
+            return;
+        }
+
+        var obj = argument as ObjectValue;
+        var encodingName = ReadStringOption(obj, "encoding", string.Empty, context);
+        string text;
+        if (string.IsNullOrWhiteSpace(encodingName))
+        {
+            text = context.ReadFileText(full);
+        }
+        else
+        {
+            try
+            {
+                var encoding = System.Text.Encoding.GetEncoding(encodingName);
+                text = File.ReadAllText(full, encoding);
+            }
+            catch (ArgumentException)
+            {
+                context.Diagnostics.Warning(
+                    $"LISTING: неизвестная кодировка «{encodingName}», используется UTF-8.",
+                    context.CurrentPosition,
+                    null,
+                    context.CurrentLength,
+                    "docsrc.listing-encoding");
+                text = context.ReadFileText(full);
+            }
+        }
+
+        text = text.Replace("\r\n", "\n").Replace('\r', '\n');
+        var lines = text.Split('\n').ToList();
+
+        // Последняя пустая строка после финального перевода строки не является строкой кода.
+        if (lines.Count > 0 && lines[^1].Length == 0)
+        {
+            lines.RemoveAt(lines.Count - 1);
+        }
+
+        var stripEmpty = ReadBoolOption(obj, "stripEmpty", false, context);
+        if (stripEmpty)
+        {
+            lines = lines.Where(line => line.Trim().Length > 0).ToList();
+        }
+
+        var replaceTab = ReadIntOption(obj, "replace_tab", 0, context);
+        if (replaceTab > 0)
+        {
+            var spaces = new string(' ', replaceTab);
+            lines = lines.Select(line => line.Replace("\t", spaces)).ToList();
+        }
+
+        if (obj?.Properties.TryGetValue("lines", out var rangeValue) == true)
+        {
+            lines = ApplyLineRange(lines, BuiltinActions.AsString(rangeValue), context);
+        }
+
+        var numbers = ReadBoolOption(obj, "numbers", false, context);
+        var columns = ReadIntOption(obj, "columns", 1, context);
+        if (columns is not (1 or 2))
+        {
+            context.Diagnostics.Warning(
+                $"LISTING: columns={columns} не поддерживается, используется 1.",
+                context.CurrentPosition,
+                null,
+                context.CurrentLength,
+                "docsrc.listing-columns");
+            columns = 1;
+        }
+
+        var font = ReadStringOption(obj, "font", "10", context);
+        var styleKey = font switch
+        {
+            "11" => "codeBlock11",
+            "12" => "codeBlock12",
+            _ => "codeBlock"
+        };
+
+        if (obj?.Properties.TryGetValue("caption", out var captionValue) == true)
+        {
+            var caption = TextInterpolator.Expand(BuiltinActions.AsString(captionValue), context);
+            if (!string.IsNullOrWhiteSpace(caption))
+            {
+                context.Document.Add(new ParagraphBlock(
+                    BuiltinActions.CreateRuns(context, caption),
+                    "listingCaption"));
+            }
+        }
+
+        context.Document.Add(new CodeBlock(
+            string.Join("\n", lines),
+            styleKey,
+            new CodeOptions(numbers, columns)));
+    }
+
+    [DirectiveValue("GLOB", "\"string|object\"")]
+    public static DataValue? Glob(BuilderContext context, DataValue argument) =>
+        GlobResolver.Resolve(context, argument);
+
+    private static List<string> ApplyLineRange(
+        List<string> lines,
+        string raw,
+        BuilderContext context)
+    {
+        var parts = raw.Split('-', 2, StringSplitOptions.TrimEntries);
+        if (!int.TryParse(parts[0], out var start) || start < 1)
+        {
+            context.Diagnostics.Warning(
+                $"LISTING: неверный диапазон строк «{raw}».",
+                context.CurrentPosition,
+                null,
+                context.CurrentLength,
+                "docsrc.listing-lines");
+            return lines;
+        }
+
+        var end = lines.Count;
+        if (parts.Length == 2
+            && (!int.TryParse(parts[1], out end) || end < start))
+        {
+            context.Diagnostics.Warning(
+                $"LISTING: неверный диапазон строк «{raw}».",
+                context.CurrentPosition,
+                null,
+                context.CurrentLength,
+                "docsrc.listing-lines");
+            return lines;
+        }
+
+        return lines.Skip(start - 1).Take(end - start + 1).ToList();
+    }
+
+    private static string ReadStringOption(
+        ObjectValue? obj,
+        string key,
+        string fallback,
+        BuilderContext context) =>
+        obj?.Properties.TryGetValue(key, out var value) == true
+            ? BuiltinActions.AsString(value)
+            : fallback;
+
+    private static bool ReadBoolOption(
+        ObjectValue? obj,
+        string key,
+        bool fallback,
+        BuilderContext context)
+    {
+        if (obj?.Properties.TryGetValue(key, out var value) != true)
+        {
+            return fallback;
+        }
+
+        var raw = BuiltinActions.AsString(value!).Trim().ToLowerInvariant();
+        if (raw is "true" or "1" or "on" or "yes") return true;
+        if (raw is "false" or "0" or "off" or "no") return false;
+
+        context.Diagnostics.Warning(
+            $"LISTING: «{key}» ожидает true/false.",
+            context.CurrentPosition,
+            null,
+            context.CurrentLength,
+            "docsrc.listing-option");
+        return fallback;
+    }
+
+    private static int ReadIntOption(
+        ObjectValue? obj,
+        string key,
+        int fallback,
+        BuilderContext context)
+    {
+        if (obj?.Properties.TryGetValue(key, out var value) != true)
+        {
+            return fallback;
+        }
+
+        var raw = BuiltinActions.AsString(value!);
+        if (int.TryParse(raw, out var result) && result >= 0)
+        {
+            return result;
+        }
+
+        context.Diagnostics.Warning(
+            $"LISTING: «{key}» ожидает неотрицательное целое.",
+            context.CurrentPosition,
+            null,
+            context.CurrentLength,
+            "docsrc.listing-option");
+        return fallback;
     }
 
     [Directive("CODE", "\"string\"")]
@@ -1018,6 +1583,10 @@ public static class DefaultConfig
     /// Ячейка — строка или объект {"text": "...", "meta": {"colSpan": "2", ...}}.
     /// </summary>
     [Directive("TABLE", "{\"header\": [\"string|object\", \"...\"], \"rows\": [[\"string|object\", \"...\"], \"...\"], \"meta\": \"object\"}")]
+    [Directive("TABLE", "{\"header\": [\"string|object\", \"...\"], \"rows\": [[\"string|object\", \"...\"], \"...\"], \"caption\": \"string\"}")]
+    [Directive("TABLE", "{\"header\": [\"string|object\", \"...\"], \"rows\": [[\"string|object\", \"...\"], \"...\"], \"caption\": \"string\", \"name\": \"string\"}")]
+    [Directive("TABLE", "{\"header\": [\"string|object\", \"...\"], \"rows\": [[\"string|object\", \"...\"], \"...\"], \"meta\": \"object\", \"caption\": \"string\"}")]
+    [Directive("TABLE", "{\"header\": [\"string|object\", \"...\"], \"rows\": [[\"string|object\", \"...\"], \"...\"], \"meta\": \"object\", \"caption\": \"string\", \"name\": \"string\"}")]
     public static void Table(BuilderContext context, DataValue argument)
     {
         var block = TableModelBuilder.Build(argument, context);

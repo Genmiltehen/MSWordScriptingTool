@@ -29,6 +29,8 @@ public sealed class BuilderContext
     private readonly Stack<string> _sourceDirectories = new();
     private readonly Dictionary<string, int> _referenceCounters = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ReferenceId> _namedReferences = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _appendixByName = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _appendixLetters = new(StringComparer.Ordinal);
 
     public BuilderContext(
         ConversionOptions options,
@@ -97,8 +99,90 @@ public sealed class BuilderContext
 
     public int SubsectionNumber { get; set; }
 
+    /// <summary>Буква текущего приложения; null — документ вне приложений.</summary>
+    public string? AppendixLetter { get; private set; }
+
+    public bool InAppendix => AppendixLetter is not null;
+
+    public static readonly string[] AppendixAlphabet =
+        ["А", "Б", "В", "Г", "Д", "Ж", "И", "К", "Л", "М", "Н", "П", "Р",
+         "С", "Т", "У", "Ф", "Х", "Ц", "Ш", "Щ", "Э", "Ю", "Я"];
+
+    /// <summary>
+    /// Вход в приложение: фиксирует букву, сбрасывает нумерацию глав и объектов.
+    /// Если letter не задана, берётся следующая свободная буква без Ё, З, Й, О, Ч, Ъ, Ы, Ь.
+    /// </summary>
+    public string EnterAppendix(string? letter, string? name)
+    {
+        var normalized = string.IsNullOrWhiteSpace(letter)
+            ? null
+            : letter.Trim().ToUpperInvariant();
+
+        if (normalized is not null && !AppendixAlphabet.Contains(normalized, StringComparer.Ordinal))
+        {
+            Diagnostics.Warning(
+                $"APPENDIX: недопустимая буква «{letter}»; используется следующая свободная.",
+                CurrentPosition, null, CurrentLength, "docsrc.appendix-letter");
+            normalized = null;
+        }
+
+        if (normalized is not null && _appendixLetters.Contains(normalized))
+        {
+            Diagnostics.Warning(
+                $"APPENDIX: буква «{normalized}» уже использована.",
+                CurrentPosition, null, CurrentLength, "docsrc.appendix-duplicate");
+            normalized = null;
+        }
+
+        if (normalized is null)
+        {
+            normalized = AppendixAlphabet.FirstOrDefault(candidate => !_appendixLetters.Contains(candidate));
+            if (normalized is null)
+            {
+                Diagnostics.Error(
+                    "APPENDIX: исчерпан алфавит приложений.",
+                    CurrentPosition, null, CurrentLength, "docsrc.appendix-exhausted");
+                normalized = "?";
+            }
+        }
+
+        _appendixLetters.Add(normalized);
+        AppendixLetter = normalized;
+        ChapterNumber = 0;
+        SectionNumber = 0;
+        SubsectionNumber = 0;
+        _referenceCounters.Clear();
+
+        if (!string.IsNullOrWhiteSpace(name))
+        {
+            if (_appendixByName.ContainsKey(name))
+            {
+                Diagnostics.Warning(
+                    $"APPENDIX: имя «{name}» уже зарегистрировано — значение перезаписано на {normalized}.",
+                    CurrentPosition, null, CurrentLength, "docsrc.appendix-duplicate-name");
+            }
+            _appendixByName[name] = normalized;
+        }
+
+        return normalized;
+    }
+
+    public string? GetAppendixLetter(string name) =>
+        _appendixByName.TryGetValue(name, out var letter) ? letter : null;
+
+    /// <summary>Выход из приложения в обычную нумерацию.</summary>
+    public void LeaveAppendix()
+    {
+        AppendixLetter = null;
+        ChapterNumber = 0;
+        SectionNumber = 0;
+        SubsectionNumber = 0;
+        _referenceCounters.Clear();
+    }
+
     public void AdvanceChapter()
     {
+        AppendixLetter = null;
         ChapterNumber++;
         SectionNumber = 0;
         SubsectionNumber = 0;
@@ -207,7 +291,11 @@ public sealed class BuilderContext
         _referenceCounters.TryGetValue(type, out var number) ? number + 1 : 1;
 
     private string FormatReferenceId(string type, int number) =>
-        ChapterNumber == 0 ? $"{number}" : $"{ChapterNumber}.{number}";
+        AppendixLetter is not null
+            ? $"{AppendixLetter}.{number}"
+            : ChapterNumber == 0
+                ? $"{number}"
+                : $"{ChapterNumber}.{number}";
 
     public IDisposable UseSourceDirectory(string directory)
     {

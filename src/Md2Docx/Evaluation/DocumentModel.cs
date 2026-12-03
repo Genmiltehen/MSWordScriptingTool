@@ -75,6 +75,9 @@ public sealed class TextRun : IInlineContent
 
     public bool IsForeign { get; set; }
 
+    /// <summary>Размер шрифта в пунктах; null — из стиля.</summary>
+    public int? FontSizePoints { get; set; }
+
     /// <summary>Исходный маркер без '&amp;': например "B" или "BI".</summary>
     public string StyleMarker { get; set; } = string.Empty;
 
@@ -121,9 +124,33 @@ public sealed record ListBlock(
     string? Caption = null,
     string? StyleKey = null) : DocumentBlock;
 
-public sealed record CodeBlock(string Text, string? StyleKey = null) : DocumentBlock;
+public sealed record CodeOptions(
+    bool NumberLines = false,
+    int Columns = 1);
+
+public sealed record CodeBlock(
+    string Text,
+    string? StyleKey = null,
+    CodeOptions? Options = null) : DocumentBlock;
 
 public sealed record ImageBlock(string Path) : DocumentBlock;
+
+/// <summary>Параметры рисунка, добавляемые директивой @FIGURE.</summary>
+public sealed record FigureOptions(
+    double? WidthCm = null,
+    int RotationDegrees = 0,
+    string? Legend = null,
+    bool KeepNext = true,
+    bool NewPage = false,
+    bool Number = true,
+    bool Blank = true);
+
+/// <summary>Рисунок с подписью ГОСТ: «Рисунок N – …».</summary>
+public sealed record FigureBlock(
+    string Path,
+    string? Caption = null,
+    string? Number = null,
+    FigureOptions? Options = null) : DocumentBlock;
 
 /// <summary>Замена текста внутри включаемого DOCX.</summary>
 public sealed record TextReplacement(string Old, string New);
@@ -162,6 +189,31 @@ public enum TableCellAlignment
     Both
 }
 
+/// <summary>Вертикальное выравнивание содержимого ячейки.</summary>
+public enum TableCellVAlign
+{
+    Top,
+    Center,
+    Bottom
+}
+
+/// <summary>Выравнивание таблицы по ширине текста.</summary>
+public enum TableAlignment
+{
+    Left,
+    Center,
+    Right
+}
+
+/// <summary>Режим границ таблицы; null — границы из стиля.</summary>
+public enum TableBordersMode
+{
+    All,
+    None,
+    Outer,
+    Grid
+}
+
 /// <summary>Строка таблицы в промежуточной модели. Для continuation-ячеек текст пустой.</summary>
 public sealed record TableRowBlock(IReadOnlyList<TableCellBlock> Cells);
 
@@ -179,7 +231,8 @@ public sealed class TableCellBlock
         TableCellAlignment? alignment = null,
         bool isHeader = false,
         bool isVerticalContinuation = false,
-        IReadOnlyList<IInlineContent>? inlines = null)
+        IReadOnlyList<IInlineContent>? inlines = null,
+        TableCellVAlign? verticalAlignment = null)
     {
         Runs = runs;
         ColumnSpan = Math.Max(1, columnSpan);
@@ -188,6 +241,7 @@ public sealed class TableCellBlock
         IsHeader = isHeader;
         IsVerticalContinuation = isVerticalContinuation;
         Inlines = inlines;
+        VerticalAlignment = verticalAlignment;
     }
 
     public List<TextRun> Runs { get; }
@@ -203,16 +257,30 @@ public sealed class TableCellBlock
     public bool IsHeader { get; }
 
     public bool IsVerticalContinuation { get; }
+
+    public TableCellVAlign? VerticalAlignment { get; }
 }
 
 /// <summary>
 /// Таблица. ColumnWidthPercent — ширины колонок в процентах от ширины текста страницы;
 /// стиль задаётся логическим ключом из конфига (meta.style).
 /// </summary>
+public sealed record TableOptions(
+    double? WidthPercent = null,
+    TableAlignment? Justification = null,
+    TableBordersMode? Borders = null,
+    double? RowHeightCm = null,
+    int SplitAfter = 0,
+    bool ColumnNumbers = false,
+    bool CantSplit = false);
+
 public sealed record TableBlock(
     string? StyleKey,
     IReadOnlyList<int> ColumnWidthPercent,
-    IReadOnlyList<TableRowBlock> Rows) : DocumentBlock;
+    IReadOnlyList<TableRowBlock> Rows,
+    string? Caption = null,
+    string? Number = null,
+    TableOptions? Options = null) : DocumentBlock;
 
 public sealed class DocumentModel
 {

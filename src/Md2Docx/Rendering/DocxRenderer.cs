@@ -268,6 +268,9 @@ public static class DocxRenderer
                 case ImageBlock image:
                     WriteImage(image);
                     break;
+                case FigureBlock figure:
+                    WriteFigure(figure);
+                    break;
                 case PageBreakBlock:
                     WritePageBreak();
                     break;
@@ -1294,86 +1297,394 @@ public static class DocxRenderer
         private void WriteCode(CodeBlock block)
         {
             var lines = block.Text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
-            foreach (var line in lines)
+            var options = block.Options ?? new CodeOptions();
+            var body = _part.Document!.Body!;
+
+            if (options.Columns == 2)
             {
-                var paragraph = NewParagraph(block.StyleKey ?? "codeBlock");
+                WriteCodeTwoColumns(block, lines, options);
+                return;
+            }
 
-                // Каждая строка — отдельный абзац: так работают разрывы страниц,
-                // нумерация строк и табуляции. '\t' внутри w:t не даёт таб.
-                var parts = line.Split('\t');
-                for (var i = 0; i < parts.Length; i++)
-                {
-                    if (i > 0)
-                    {
-                        paragraph.Append(new Run(new TabChar()));
-                    }
+            for (var index = 0; index < lines.Length; index++)
+            {
+                body.Append(BuildCodeParagraph(
+                    block.StyleKey,
+                    lines[index],
+                    options.NumberLines ? index + 1 : null));
+            }
+        }
 
-                    if (parts[i].Length > 0)
-                    {
-                        paragraph.Append(new Run(new Text(parts[i])
+        /// <summary>
+        /// Две колонки кода. Word не умеет колонки внутри абзаца, поэтому
+        /// используется таблица без границ; при переносе таблица уходит на новую
+        /// страницу целиком.
+        /// </summary>
+        private void WriteCodeTwoColumns(CodeBlock block, string[] lines, CodeOptions options)
+        {
+            var table = new Table();
+            table.Append(new TableProperties(
+                new TableWidth { Type = TableWidthUnitValues.Pct, Width = "5000" },
+                new TableBorders(
+                    new TopBorder { Val = BorderValues.Nil },
+                    new LeftBorder { Val = BorderValues.Nil },
+                    new BottomBorder { Val = BorderValues.Nil },
+                    new RightBorder { Val = BorderValues.Nil },
+                    new InsideHorizontalBorder { Val = BorderValues.Nil },
+                    new InsideVerticalBorder { Val = BorderValues.Nil }),
+                new TableLayout { Type = TableLayoutValues.Fixed },
+                new TableCellMarginDefault(
+                    new TableCellLeftMargin { Width = 0, Type = TableWidthValues.Dxa },
+                    new TableCellRightMargin { Width = 0, Type = TableWidthValues.Dxa })));
+
+            var leftWidth = ContentWidthTwips / 2;
+            var rightWidth = ContentWidthTwips - leftWidth;
+            table.Append(new TableGrid(
+                new GridColumn { Width = leftWidth.ToString(System.Globalization.CultureInfo.InvariantCulture) },
+                new GridColumn { Width = rightWidth.ToString(System.Globalization.CultureInfo.InvariantCulture) }));
+
+            var split = (lines.Length + 1) / 2;
+            var row = new TableRow();
+            for (var column = 0; column < 2; column++)
+            {
+                var width = column == 0 ? leftWidth : rightWidth;
+                var cell = new TableCell(
+                    new TableCellProperties(
+                        new TableCellWidth
                         {
-                            Space = SpaceProcessingModeValues.Preserve
+                            Type = TableWidthUnitValues.Dxa,
+                            Width = width.ToString(System.Globalization.CultureInfo.InvariantCulture)
                         }));
-                    }
+
+                var start = column == 0 ? 0 : split;
+                var end = column == 0 ? split : lines.Length;
+                for (var index = start; index < end; index++)
+                {
+                    cell.Append(BuildCodeParagraph(
+                        block.StyleKey,
+                        lines[index],
+                        options.NumberLines ? index + 1 : null));
                 }
 
-                _part.Document!.Body!.Append(paragraph);
+                // Ячейка обязана содержать хотя бы один абзац.
+                if (start >= end)
+                {
+                    cell.Append(NewParagraph(block.StyleKey ?? "codeBlock"));
+                }
+
+                row.Append(cell);
             }
+
+            table.Append(row);
+            var body = _part.Document!.Body!;
+            body.Append(table);
+            body.Append(new Paragraph());
+        }
+
+        private Paragraph BuildCodeParagraph(string? styleKey, string line, int? number)
+        {
+            var paragraph = NewParagraph(styleKey ?? "codeBlock");
+
+            // Каждая строка — отдельный абзац: так работают разрывы страниц,
+            // нумерация строк и табуляции. '\t' внутри w:t не даёт таб.
+            if (number is { } value)
+            {
+                paragraph.GetFirstChild<ParagraphProperties>()!.Append(new Tabs(
+                    new TabStop
+                    {
+                        Val = TabStopValues.Right,
+                        Position = 480
+                    }));
+                paragraph.Append(new Run(new Text(
+                    value.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                {
+                    Space = SpaceProcessingModeValues.Preserve
+                }));
+                paragraph.Append(new Run(new TabChar()));
+            }
+
+            var parts = line.Split('\t');
+            for (var i = 0; i < parts.Length; i++)
+            {
+                if (i > 0)
+                {
+                    paragraph.Append(new Run(new TabChar()));
+                }
+
+                if (parts[i].Length > 0)
+                {
+                    paragraph.Append(new Run(new Text(parts[i])
+                    {
+                        Space = SpaceProcessingModeValues.Preserve
+                    }));
+                }
+            }
+
+            return paragraph;
         }
 
         private void WriteImage(ImageBlock block)
         {
-            if (!File.Exists(block.Path))
+            var drawing = BuildImageDrawing(block.Path, null, 0);
+            if (drawing is null)
             {
-                _diagnostics.Warning($"Изображение не найдено: {block.Path}", SourcePosition.Start);
                 return;
             }
 
-            var imagePart = _part.AddImagePart(ImagePartTypeFor(block.Path));
-            using (var stream = File.OpenRead(block.Path))
+            var paragraph = NewParagraph("imageCaption");
+            paragraph.Append(new Run(drawing));
+            _part.Document!.Body!.Append(paragraph);
+        }
+
+        private void WriteFigure(FigureBlock block)
+        {
+            var options = block.Options ?? new FigureOptions();
+            if (options.NewPage)
+            {
+                WritePageBreak();
+            }
+
+            var drawing = BuildImageDrawing(block.Path, options.WidthCm, options.RotationDegrees);
+            if (drawing is null)
+            {
+                return;
+            }
+
+            var body = _part.Document!.Body!;
+            if (options.Blank)
+            {
+                body.Append(new Paragraph());
+            }
+
+            var imageParagraph = NewParagraph("imageCaption");
+            if (options.KeepNext)
+            {
+                imageParagraph.GetFirstChild<ParagraphProperties>()!.Append(new KeepNext());
+            }
+            imageParagraph.Append(new Run(drawing));
+            body.Append(imageParagraph);
+
+            if (!string.IsNullOrWhiteSpace(block.Caption))
+            {
+                var caption = NewParagraph("imageCaption");
+                var text = options.Number && !string.IsNullOrEmpty(block.Number)
+                    ? $"Рисунок {block.Number} – {block.Caption}"
+                    : block.Caption;
+                caption.Append(BuildRun(new TextRun(text)));
+                body.Append(caption);
+            }
+
+            if (!string.IsNullOrWhiteSpace(options.Legend))
+            {
+                var legend = NewParagraph("figureLegend");
+                legend.Append(BuildRun(new TextRun(options.Legend)));
+                body.Append(legend);
+            }
+
+            if (options.Blank)
+            {
+                body.Append(new Paragraph());
+            }
+        }
+
+        private Drawing? BuildImageDrawing(string path, double? widthCm, int rotationDegrees)
+        {
+            if (!File.Exists(path))
+            {
+                _diagnostics.Warning($"Изображение не найдено: {path}", SourcePosition.Start);
+                return null;
+            }
+
+            var imagePart = _part.AddImagePart(ImagePartTypeFor(path));
+            using (var stream = File.OpenRead(path))
             {
                 imagePart.FeedData(stream);
             }
             var relationshipId = _part.GetIdOfPart(imagePart);
-            var (width, height) = ImageSize.Read(block.Path);
-            var maxWidth = (long)(_options.MaxImageWidthCm * 360000);
-            if (maxWidth > 0 && width > maxWidth)
+            var (width, sourceHeight) = ImageSize.Read(path);
+
+            if (widthCm is { } requested)
             {
-                var scale = (double)maxWidth / width;
-                width = maxWidth;
-                height = (long)(height * scale);
+                var targetWidth = (long)(requested * 360000);
+                if (width > 0)
+                {
+                    var scale = (double)targetWidth / width;
+                    width = targetWidth;
+                    sourceHeight = (long)(sourceHeight * scale);
+                }
+            }
+            else
+            {
+                var maxWidth = (long)(_options.MaxImageWidthCm * 360000);
+                if (maxWidth > 0 && width > maxWidth)
+                {
+                    var scale = (double)maxWidth / width;
+                    width = maxWidth;
+                    sourceHeight = (long)(sourceHeight * scale);
+                }
             }
 
-            var paragraph = NewParagraph("imageCaption");
-            paragraph.Append(new Run(BuildDrawing(relationshipId, width, height, Path.GetFileName(block.Path), _nextDrawingId++)));
-            _part.Document!.Body!.Append(paragraph);
+            return BuildDrawing(
+                relationshipId,
+                width,
+                sourceHeight,
+                Path.GetFileName(path),
+                _nextDrawingId++,
+                rotationDegrees);
         }
 
         private void WriteTable(TableBlock block)
         {
+            var options = block.Options ?? new TableOptions();
+
+            // Ведущие строки-заголовки (номера граф + шапка) повторяются в каждой части.
+            var headerCount = 0;
+            while (headerCount < block.Rows.Count
+                   && block.Rows[headerCount].Cells.Count > 0
+                   && block.Rows[headerCount].Cells[0].IsHeader)
+            {
+                headerCount++;
+            }
+
+            var headerRows = block.Rows.Take(headerCount).ToList();
+            var dataRows = block.Rows.Skip(headerCount).ToList();
+
+            if (options.SplitAfter <= 0 || dataRows.Count <= options.SplitAfter)
+            {
+                if (!string.IsNullOrWhiteSpace(block.Caption))
+                {
+                    AppendTableCaption(block, "Таблица");
+                }
+                AppendTable(block.StyleKey, block.ColumnWidthPercent, block.Rows, options);
+                return;
+            }
+
+            var chunks = new List<List<TableRowBlock>>();
+            for (var index = 0; index < dataRows.Count; index += options.SplitAfter)
+            {
+                chunks.Add(dataRows.Skip(index).Take(options.SplitAfter).ToList());
+            }
+
+            for (var index = 0; index < chunks.Count; index++)
+            {
+                if (!string.IsNullOrWhiteSpace(block.Caption))
+                {
+                    var prefix = index == 0
+                        ? "Таблица"
+                        : index == chunks.Count - 1
+                            ? "Окончание таблицы"
+                            : "Продолжение таблицы";
+                    AppendTableCaption(block, prefix);
+                }
+
+                var rows = new List<TableRowBlock>(headerRows.Count + chunks[index].Count);
+                rows.AddRange(headerRows);
+                rows.AddRange(chunks[index]);
+                AppendTable(block.StyleKey, block.ColumnWidthPercent, rows, options);
+
+                if (index < chunks.Count - 1)
+                {
+                    WritePageBreak();
+                }
+            }
+        }
+
+        private void AppendTableCaption(TableBlock block, string prefix)
+        {
+            var paragraph = NewParagraph("tableCaption");
+            var number = string.IsNullOrEmpty(block.Number) ? string.Empty : $" {block.Number}";
+            var text = prefix == "Таблица"
+                ? $"Таблица{number} – {block.Caption}"
+                : $"{prefix}{number}";
+            paragraph.Append(BuildRun(new TextRun(text)));
+            _part.Document!.Body!.Append(paragraph);
+        }
+
+        private void AppendTable(
+            string? styleKey,
+            IReadOnlyList<int> columnWidthPercent,
+            IReadOnlyList<TableRowBlock> rows,
+            TableOptions options)
+        {
             var table = new Table();
 
             var tableProperties = new TableProperties();
-            var styleId = ResolveStyle(block.StyleKey ?? "table");
+            var styleId = ResolveStyle(styleKey ?? "table");
             if (styleId is not null)
             {
                 tableProperties.Append(new TableStyle { Val = styleId });
             }
-            tableProperties.Append(
-                new TableWidth { Type = TableWidthUnitValues.Pct, Width = "5000" },
-                new TableLayout { Type = TableLayoutValues.Fixed });
+
+            var widthPercent = options.WidthPercent is { } percent
+                ? (int)Math.Round(percent * 50)
+                : 5000;
+            tableProperties.Append(new TableWidth
+            {
+                Type = TableWidthUnitValues.Pct,
+                Width = widthPercent.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            });
+
+            if (options.Justification is { } justification)
+            {
+                tableProperties.Append(new TableJustification
+                {
+                    Val = justification switch
+                    {
+                        TableAlignment.Center => TableRowAlignmentValues.Center,
+                        TableAlignment.Right => TableRowAlignmentValues.Right,
+                        _ => TableRowAlignmentValues.Left
+                    }
+                });
+            }
+
+            if (options.Borders is { } borders)
+            {
+                tableProperties.Append(CreateTableBorders(borders));
+            }
+
+            tableProperties.Append(new TableLayout { Type = TableLayoutValues.Fixed });
             table.Append(tableProperties);
 
-            var widths = ResolveColumnWidths(block.ColumnWidthPercent);
+            var widths = ResolveColumnWidths(columnWidthPercent, options.WidthPercent);
             table.Append(new TableGrid(
                 widths.Select(width => new GridColumn { Width = width.ToString(System.Globalization.CultureInfo.InvariantCulture) })));
 
-            foreach (var row in block.Rows)
+            var rowHeight = options.RowHeightCm is { } cm
+                ? (uint)Math.Round(cm * 567)
+                : (uint?)null;
+
+            foreach (var row in rows)
             {
                 var tableRow = new TableRow();
+                TableRowProperties? rowProperties = null;
+
                 if (row.Cells.Count > 0 && row.Cells[0].IsHeader)
                 {
-                    tableRow.Append(new TableRowProperties(new TableHeader()));
+                    rowProperties ??= new TableRowProperties();
+                    rowProperties.Append(new TableHeader());
+                }
+
+                if (options.CantSplit)
+                {
+                    rowProperties ??= new TableRowProperties();
+                    rowProperties.InsertAt(new CantSplit(), 0);
+                }
+
+                if (rowHeight is { } height)
+                {
+                    rowProperties ??= new TableRowProperties();
+                    // trHeight должен идти после cantSplit и до tblHeader.
+                    var heightElement = new TableRowHeight
+                    {
+                        Val = height,
+                        HeightType = HeightRuleValues.AtLeast
+                    };
+                    rowProperties.InsertBefore(heightElement, rowProperties.GetFirstChild<TableHeader>());
+                }
+
+                if (rowProperties is not null)
+                {
+                    tableRow.Append(rowProperties);
                 }
 
                 var column = 0;
@@ -1403,6 +1714,18 @@ public static class DocxRenderer
                     else if (cell.RowSpan > 1)
                     {
                         cellProperties.Append(new VerticalMerge { Val = MergedCellValues.Restart });
+                    }
+                    if (cell.VerticalAlignment is { } vertical)
+                    {
+                        cellProperties.Append(new TableCellVerticalAlignment
+                        {
+                            Val = vertical switch
+                            {
+                                TableCellVAlign.Top => TableVerticalAlignmentValues.Top,
+                                TableCellVAlign.Bottom => TableVerticalAlignmentValues.Bottom,
+                                _ => TableVerticalAlignmentValues.Center
+                            }
+                        });
                     }
                     tableCell.Append(cellProperties);
 
@@ -1449,23 +1772,54 @@ public static class DocxRenderer
             body.Append(new Paragraph());
         }
 
-        private static List<int> ResolveColumnWidths(IReadOnlyList<int> percents)
+        private static TableBorders CreateTableBorders(TableBordersMode mode) => mode switch
         {
-            if (percents.Count == 0) return [ContentWidthTwips];
+            TableBordersMode.None => new TableBorders(
+                new TopBorder { Val = BorderValues.Nil },
+                new LeftBorder { Val = BorderValues.Nil },
+                new BottomBorder { Val = BorderValues.Nil },
+                new RightBorder { Val = BorderValues.Nil },
+                new InsideHorizontalBorder { Val = BorderValues.Nil },
+                new InsideVerticalBorder { Val = BorderValues.Nil }),
+
+            TableBordersMode.Outer => new TableBorders(
+                new TopBorder { Val = BorderValues.Single, Size = 4, Space = 0, Color = "000000" },
+                new LeftBorder { Val = BorderValues.Single, Size = 4, Space = 0, Color = "000000" },
+                new BottomBorder { Val = BorderValues.Single, Size = 4, Space = 0, Color = "000000" },
+                new RightBorder { Val = BorderValues.Single, Size = 4, Space = 0, Color = "000000" },
+                new InsideHorizontalBorder { Val = BorderValues.Nil },
+                new InsideVerticalBorder { Val = BorderValues.Nil }),
+
+            _ => new TableBorders(
+                new TopBorder { Val = BorderValues.Single, Size = 4, Space = 0, Color = "000000" },
+                new LeftBorder { Val = BorderValues.Single, Size = 4, Space = 0, Color = "000000" },
+                new BottomBorder { Val = BorderValues.Single, Size = 4, Space = 0, Color = "000000" },
+                new RightBorder { Val = BorderValues.Single, Size = 4, Space = 0, Color = "000000" },
+                new InsideHorizontalBorder { Val = BorderValues.Single, Size = 4, Space = 0, Color = "000000" },
+                new InsideVerticalBorder { Val = BorderValues.Single, Size = 4, Space = 0, Color = "000000" })
+        };
+
+        private static List<int> ResolveColumnWidths(IReadOnlyList<int> percents, double? widthPercent = null)
+        {
+            var contentWidth = widthPercent is { } percent
+                ? (int)Math.Round(ContentWidthTwips * percent / 100.0)
+                : ContentWidthTwips;
+
+            if (percents.Count == 0) return [contentWidth];
 
             var total = percents.Sum();
             if (total <= 0)
             {
-                var equal = ContentWidthTwips / percents.Count;
+                var equal = contentWidth / percents.Count;
                 var widths = Enumerable.Repeat(equal, percents.Count).ToList();
-                widths[^1] += ContentWidthTwips - widths.Sum();
+                widths[^1] += contentWidth - widths.Sum();
                 return widths;
             }
 
             var result = percents
-                .Select(percent => (int)Math.Round((double)ContentWidthTwips * percent / total))
+                .Select(percent => (int)Math.Round((double)contentWidth * percent / total))
                 .ToList();
-            result[^1] += ContentWidthTwips - result.Sum();
+            result[^1] += contentWidth - result.Sum();
             return result;
         }
 
@@ -1584,6 +1938,12 @@ public static class DocxRenderer
             if (run.Bold) properties.Append(new Bold());
             if (run.Italic) properties.Append(new Italic());
             if (run.StrikeThrough) properties.Append(new Strike());
+            if (run.FontSizePoints is { } points)
+            {
+                var halfPoints = (points * 2).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                properties.Append(new FontSize { Val = halfPoints });
+                properties.Append(new FontSizeComplexScript { Val = halfPoints });
+            }
             if (run.Underline) properties.Append(new Underline { Val = UnderlineValues.Single });
 
             var result = new Run(properties);
@@ -1599,8 +1959,23 @@ public static class DocxRenderer
             return result;
         }
 
-        private static Drawing BuildDrawing(string relationshipId, long width, long height, string name, uint id)
+        private static Drawing BuildDrawing(
+            string relationshipId,
+            long width,
+            long height,
+            string name,
+            uint id,
+            int rotationDegrees = 0)
         {
+            // DrawingML хранит поворот в 1/60000 градуса.
+            var transform = new A.Transform2D(
+                new A.Offset { X = 0L, Y = 0L },
+                new A.Extents { Cx = width, Cy = height });
+            if (rotationDegrees != 0)
+            {
+                transform.Rotation = rotationDegrees * 60000;
+            }
+
             var inline = new WP.Inline(
                 new WP.Extent { Cx = width, Cy = height },
                 new WP.DocProperties { Id = id, Name = "Picture", Description = name },
@@ -1616,9 +1991,7 @@ public static class DocxRenderer
                                 new A.Blip { Embed = relationshipId },
                                 new A.Stretch(new A.FillRectangle())),
                             new PIC.ShapeProperties(
-                                new A.Transform2D(
-                                    new A.Offset { X = 0L, Y = 0L },
-                                    new A.Extents { Cx = width, Cy = height }),
+                                transform,
                                 new A.PresetGeometry(new A.AdjustValueList())
                                 {
                                     Preset = A.ShapeTypeValues.Rectangle

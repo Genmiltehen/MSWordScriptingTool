@@ -31,33 +31,13 @@ public static class TableModelBuilder
             return null;
         }
 
-        var styleKey = DefaultStyleKey;
-        if (obj.Properties.TryGetValue("meta", out var metaValue))
-        {
-            if (metaValue is not ObjectValue meta)
-            {
-                Warn(context, "TABLE: meta должен быть объектом.");
-            }
-            else
-            {
-                foreach (var pair in meta.Properties)
-                {
-                    if (pair.Key != "style")
-                    {
-                        Warn(context, $"TABLE: неизвестное поле meta «{pair.Key}».");
-                    }
-                }
+        var meta = ReadMeta(obj, context);
+        var styleKey = ReadString(meta, "style", DefaultStyleKey, context);
+        var options = BuildOptions(meta, context);
 
-                if (meta.Properties.TryGetValue("style", out var styleValue))
-                {
-                    styleKey = BuiltinActions.AsString(styleValue);
-                }
-            }
-        }
-
-        var (headerTexts, weights) = ParseHeader(header, context);
+        var (headerCells, weights) = ParseHeader(header, context);
         var normalizedWidths = NormalizeWidths(weights);
-        var columns = headerTexts.Count;
+        var columns = headerCells.Count;
         var rowCount = rows.Items.Count + 1;
 
         var grid = new TableCellBlock?[rowCount, columns];
@@ -65,10 +45,7 @@ public static class TableModelBuilder
 
         for (var c = 0; c < columns; c++)
         {
-            grid[0, c] = new TableCellBlock(
-                BuiltinActions.CreateRuns(context, headerTexts[c]),
-                alignment: TableCellAlignment.Center,
-                isHeader: true);
+            grid[0, c] = headerCells[c];
             taken[0, c] = true;
         }
 
@@ -107,7 +84,8 @@ public static class TableModelBuilder
                     cell.Runs,
                     columnSpan,
                     rowSpan,
-                    cell.Alignment);
+                    cell.Alignment,
+                    verticalAlignment: cell.VerticalAlignment);
                 grid[r, col] = block;
 
                 for (var rr = r; rr < r + rowSpan; rr++)
@@ -126,7 +104,8 @@ public static class TableModelBuilder
                         columnSpan,
                         1,
                         cell.Alignment,
-                        isVerticalContinuation: true);
+                        isVerticalContinuation: true,
+                        verticalAlignment: cell.VerticalAlignment);
                 }
 
                 col += columnSpan;
@@ -154,12 +133,105 @@ public static class TableModelBuilder
             tableRows.Add(new TableRowBlock(rowCells));
         }
 
-        return new TableBlock(styleKey, normalizedWidths, tableRows);
+        if (options.ColumnNumbers)
+        {
+            var numbers = Enumerable.Range(1, columns)
+                .Select(number => new TableCellBlock(
+                    [new TextRun(number.ToString(System.Globalization.CultureInfo.InvariantCulture))],
+                    alignment: TableCellAlignment.Center,
+                    isHeader: true,
+                    verticalAlignment: TableCellVAlign.Center))
+                .ToList();
+            tableRows.Insert(0, new TableRowBlock(numbers));
+        }
+
+        var captionValue = ReadString(meta, "caption", string.Empty, context);
+        if (string.IsNullOrWhiteSpace(captionValue)
+            && obj.Properties.TryGetValue("caption", out var rootCaption))
+        {
+            captionValue = BuiltinActions.AsString(rootCaption).Trim();
+        }
+
+        var name = ReadString(meta, "name", string.Empty, context);
+        if (string.IsNullOrWhiteSpace(name)
+            && obj.Properties.TryGetValue("name", out var rootName))
+        {
+            name = BuiltinActions.AsString(rootName).Trim();
+        }
+
+        string? number = null;
+        string? caption = null;
+        if (!string.IsNullOrWhiteSpace(captionValue))
+        {
+            // Счётчик таблиц общий с NEW_ID/REF_ID типа "table".
+            number = context.NewReferenceId("table", string.IsNullOrWhiteSpace(name) ? null : name);
+            caption = TextInterpolator.Expand(captionValue, context);
+        }
+
+        foreach (var key in obj.Properties.Keys)
+        {
+            if (key is not ("header" or "rows" or "meta" or "caption" or "name"))
+            {
+                Warn(context, $"TABLE: неизвестное поле «{key}».");
+            }
+        }
+
+        return new TableBlock(styleKey, normalizedWidths, tableRows, caption, number, options);
     }
 
-    private static (List<string> Texts, int?[] Weights) ParseHeader(ArrayValue header, BuilderContext context)
+    private static ObjectValue? ReadMeta(ObjectValue obj, BuilderContext context)
     {
-        var texts = new List<string>(header.Items.Count);
+        if (!obj.Properties.TryGetValue("meta", out var metaValue))
+        {
+            return null;
+        }
+
+        if (metaValue is ObjectValue meta)
+        {
+            return meta;
+        }
+
+        Warn(context, "TABLE: meta должен быть объектом.");
+        return null;
+    }
+
+    private static TableOptions BuildOptions(ObjectValue? meta, BuilderContext context)
+    {
+        if (meta is null)
+        {
+            return new TableOptions();
+        }
+
+        var known = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "style", "caption", "name", "align", "width", "borders",
+            "rowHeight", "splitAfter", "columnNumbers", "cantSplit"
+        };
+
+        foreach (var pair in meta.Properties)
+        {
+            if (!known.Contains(pair.Key))
+            {
+                Warn(context, $"TABLE: неизвестное поле meta «{pair.Key}».");
+            }
+        }
+
+        double? width = ReadDouble(meta, "width", context, 1, 100);
+        TableAlignment? justification = ReadJustification(meta, context);
+        TableBordersMode? borders = ReadBorders(meta, context);
+        double? rowHeight = ReadDouble(meta, "rowHeight", context, 0.1, 100);
+        var splitAfter = ReadInt(meta, "splitAfter", 0, 0, context);
+        var columnNumbers = ReadBool(meta, "columnNumbers", false, context);
+        var cantSplit = ReadBool(meta, "cantSplit", false, context);
+
+        return new TableOptions(width, justification, borders, rowHeight, splitAfter, columnNumbers, cantSplit);
+    }
+
+    private static (List<TableCellBlock> Cells, int?[] Weights) ParseHeader(
+        ArrayValue header,
+        BuilderContext context)
+    {
+        var cells = new List<TableCellBlock>(header.Items.Count);
         var weights = new int?[header.Items.Count];
 
         for (var i = 0; i < header.Items.Count; i++)
@@ -167,12 +239,12 @@ public static class TableModelBuilder
             switch (header.Items[i])
             {
                 case StringValue text:
-                    texts.Add(text.Value);
+                    cells.Add(HeaderCell(text.Value));
                     break;
                 case ObjectValue obj:
                     foreach (var pair in obj.Properties)
                     {
-                        if (pair.Key is not ("text" or "width"))
+                        if (pair.Key is not ("text" or "width" or "align" or "vAlign"))
                         {
                             Warn(context, $"TABLE: неизвестное поле header[{i}] «{pair.Key}».");
                         }
@@ -182,11 +254,14 @@ public static class TableModelBuilder
                         || textValue is not StringValue headerText)
                     {
                         Warn(context, $"TABLE: header[{i}] должен содержать строковое поле text.");
-                        texts.Add(string.Empty);
+                        cells.Add(HeaderCell(string.Empty));
                         break;
                     }
 
-                    texts.Add(headerText.Value);
+                    var alignment = ReadAlignment(obj, context, $"header[{i}]");
+                    var vertical = ReadVerticalAlignment(obj, context, $"header[{i}]");
+                    cells.Add(HeaderCell(headerText.Value, alignment, vertical));
+
                     if (obj.Properties.TryGetValue("width", out var widthValue))
                     {
                         var raw = BuiltinActions.AsString(widthValue);
@@ -202,27 +277,38 @@ public static class TableModelBuilder
                     break;
                 default:
                     Warn(context, $"TABLE: header[{i}] должен быть строкой или объектом.");
-                    texts.Add(string.Empty);
+                    cells.Add(HeaderCell(string.Empty));
                     break;
             }
         }
 
-        return (texts, weights);
+        return (cells, weights);
     }
 
-    private static (List<TextRun> Runs, int ColumnSpan, int RowSpan, TableCellAlignment? Alignment) ParseCell(
+    private static TableCellBlock HeaderCell(
+        string text,
+        TableCellAlignment? alignment = null,
+        TableCellVAlign? vertical = null) =>
+        new(
+            [new TextRun(text)],
+            alignment: alignment ?? TableCellAlignment.Center,
+            isHeader: true,
+            verticalAlignment: vertical ?? TableCellVAlign.Center);
+
+    private static (List<TextRun> Runs, int ColumnSpan, int RowSpan,
+        TableCellAlignment? Alignment, TableCellVAlign? VerticalAlignment) ParseCell(
         DataValue value,
         BuilderContext context)
     {
         if (value is StringValue text)
         {
-            return (BuiltinActions.CreateRuns(context, text.Value), 1, 1, null);
+            return (BuiltinActions.CreateRuns(context, text.Value), 1, 1, null, null);
         }
 
         if (value is not ObjectValue obj)
         {
             Warn(context, "TABLE: ячейка должна быть строкой или объектом.");
-            return ([], 1, 1, null);
+            return ([], 1, 1, null, null);
         }
 
         var cellText = string.Empty;
@@ -258,32 +344,93 @@ public static class TableModelBuilder
 
         var columnSpan = ReadSpan(meta, "colSpan", context);
         var rowSpan = ReadSpan(meta, "rowSpan", context);
-
-        TableCellAlignment? alignment = null;
-        if (meta?.Properties.TryGetValue("align", out var alignValue) == true)
-        {
-            alignment = BuiltinActions.AsString(alignValue).ToLowerInvariant() switch
-            {
-                "left" => TableCellAlignment.Left,
-                "center" => TableCellAlignment.Center,
-                "right" => TableCellAlignment.Right,
-                "both" => TableCellAlignment.Both,
-                var other => WarnAlignment(context, other)
-            };
-        }
+        var alignment = meta is null ? null : ReadAlignment(meta, context, "ячейки");
+        var vertical = meta is null ? null : ReadVerticalAlignment(meta, context, "ячейки");
 
         if (meta is not null)
         {
             foreach (var pair in meta.Properties)
             {
-                if (pair.Key is not ("colSpan" or "rowSpan" or "align"))
+                if (pair.Key is not ("colSpan" or "rowSpan" or "align" or "vAlign"))
                 {
                     Warn(context, $"TABLE: неизвестное поле meta ячейки «{pair.Key}».");
                 }
             }
         }
 
-        return (BuiltinActions.CreateRuns(context, cellText), columnSpan, rowSpan, alignment);
+        return (BuiltinActions.CreateRuns(context, cellText), columnSpan, rowSpan, alignment, vertical);
+    }
+
+    private static TableCellAlignment? ReadAlignment(
+        ObjectValue obj,
+        BuilderContext context,
+        string where)
+    {
+        if (!obj.Properties.TryGetValue("align", out var value))
+        {
+            return null;
+        }
+
+        return BuiltinActions.AsString(value).ToLowerInvariant() switch
+        {
+            "left" => TableCellAlignment.Left,
+            "center" => TableCellAlignment.Center,
+            "right" => TableCellAlignment.Right,
+            "both" => TableCellAlignment.Both,
+            var other => WarnAlignment(context, other, where)
+        };
+    }
+
+    private static TableCellVAlign? ReadVerticalAlignment(
+        ObjectValue obj,
+        BuilderContext context,
+        string where)
+    {
+        if (!obj.Properties.TryGetValue("vAlign", out var value))
+        {
+            return null;
+        }
+
+        return BuiltinActions.AsString(value).ToLowerInvariant() switch
+        {
+            "top" => TableCellVAlign.Top,
+            "center" or "middle" => TableCellVAlign.Center,
+            "bottom" => TableCellVAlign.Bottom,
+            var other => WarnVertical(context, other, where)
+        };
+    }
+
+    private static TableAlignment? ReadJustification(ObjectValue meta, BuilderContext context)
+    {
+        if (!meta.Properties.TryGetValue("align", out var value))
+        {
+            return null;
+        }
+
+        return BuiltinActions.AsString(value).ToLowerInvariant() switch
+        {
+            "left" => TableAlignment.Left,
+            "center" => TableAlignment.Center,
+            "right" => TableAlignment.Right,
+            var other => WarnTableAlignment(context, other)
+        };
+    }
+
+    private static TableBordersMode? ReadBorders(ObjectValue meta, BuilderContext context)
+    {
+        if (!meta.Properties.TryGetValue("borders", out var value))
+        {
+            return null;
+        }
+
+        return BuiltinActions.AsString(value).ToLowerInvariant() switch
+        {
+            "all" => TableBordersMode.All,
+            "none" => TableBordersMode.None,
+            "outer" => TableBordersMode.Outer,
+            "grid" => TableBordersMode.Grid,
+            var other => WarnBorders(context, other)
+        };
     }
 
     private static int ReadSpan(ObjectValue? meta, string key, BuilderContext context)
@@ -302,10 +449,118 @@ public static class TableModelBuilder
         return span;
     }
 
-    private static TableCellAlignment? WarnAlignment(BuilderContext context, string value)
+    private static TableCellAlignment? WarnAlignment(
+        BuilderContext context,
+        string value,
+        string where)
     {
-        Warn(context, $"TABLE: неизвестное выравнивание «{value}» (ожидается left/center/right/both).");
+        Warn(context,
+            $"TABLE: неизвестное выравнивание {where} «{value}» (ожидается left/center/right/both).");
         return null;
+    }
+
+    private static TableCellVAlign? WarnVertical(
+        BuilderContext context,
+        string value,
+        string where)
+    {
+        Warn(context,
+            $"TABLE: неизвестное вертикальное выравнивание {where} «{value}» (ожидается top/center/bottom).");
+        return null;
+    }
+
+    private static TableAlignment? WarnTableAlignment(BuilderContext context, string value)
+    {
+        Warn(context, $"TABLE: неизвестное выравнивание таблицы «{value}» (ожидается left/center/right).");
+        return null;
+    }
+
+    private static TableBordersMode? WarnBorders(BuilderContext context, string value)
+    {
+        Warn(context, $"TABLE: неизвестный режим borders «{value}» (ожидается all/none/outer/grid).");
+        return null;
+    }
+
+    private static double? ReadDouble(
+        ObjectValue meta,
+        string key,
+        BuilderContext context,
+        double minimum,
+        double maximum)
+    {
+        if (!meta.Properties.TryGetValue(key, out var value))
+        {
+            return null;
+        }
+
+        var raw = BuiltinActions.AsString(value).Replace(',', '.');
+        if (!double.TryParse(raw, System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out var result)
+            || result < minimum
+            || result > maximum)
+        {
+            Warn(context,
+                $"TABLE: неверное значение {key}: «{raw}» (ожидается число от {minimum} до {maximum}).");
+            return null;
+        }
+
+        return result;
+    }
+
+    private static int ReadInt(
+        ObjectValue meta,
+        string key,
+        int fallback,
+        int minimum,
+        BuilderContext context)
+    {
+        if (!meta.Properties.TryGetValue(key, out var value))
+        {
+            return fallback;
+        }
+
+        var raw = BuiltinActions.AsString(value);
+        if (!TryParseInt(raw, out var result) || result < minimum)
+        {
+            Warn(context, $"TABLE: неверное значение {key}: «{raw}» (ожидается целое ≥ {minimum}).");
+            return fallback;
+        }
+
+        return result;
+    }
+
+    private static bool ReadBool(
+        ObjectValue meta,
+        string key,
+        bool fallback,
+        BuilderContext context)
+    {
+        if (!meta.Properties.TryGetValue(key, out var value))
+        {
+            return fallback;
+        }
+
+        var raw = BuiltinActions.AsString(value).Trim().ToLowerInvariant();
+        if (raw is "true" or "1" or "on" or "yes") return true;
+        if (raw is "false" or "0" or "off" or "no") return false;
+
+        Warn(context, $"TABLE: «{key}» ожидает true/false.");
+        return fallback;
+    }
+
+    private static string ReadString(
+        ObjectValue? meta,
+        string key,
+        string fallback,
+        BuilderContext context)
+    {
+        if (meta is null || !meta.Properties.TryGetValue(key, out var value))
+        {
+            return fallback;
+        }
+
+        var raw = BuiltinActions.AsString(value);
+        return string.IsNullOrWhiteSpace(raw) ? fallback : raw;
     }
 
     /// <summary>
