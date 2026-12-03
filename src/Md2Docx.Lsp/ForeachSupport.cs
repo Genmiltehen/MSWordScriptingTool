@@ -64,19 +64,20 @@ internal static class ForeachSupport
             if (ReferenceEquals(tokens[i], token)) { index = i; break; }
         }
 
-        for (var i = index - 1; i >= 0; i--)
+        if (index <= 0)
         {
-            var previous = tokens[i];
-            if (previous.Type == TokenType.Whitespace) continue;
-            if (previous.Type != TokenType.Identifier
-                || !string.Equals(previous.Value, "FOREACH", StringComparison.OrdinalIgnoreCase))
-            {
-                return null;
-            }
-            var fields = ReadFields(token.Value);
-            return new ForeachContext(token, fields, ReadStrings(token.Value, fields));
+            return null;
         }
-        return null;
+
+        var previous = tokens[index - 1];
+        if (previous.Type != TokenType.Identifier
+            || !string.Equals(previous.Value, "FOREACH", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var fields = ReadFields(token.Value);
+        return new ForeachContext(token, fields, ReadStrings(token.Value, fields));
     }
 
     /// <summary>
@@ -210,7 +211,7 @@ internal static class ForeachSupport
         return Math.Clamp(decodedIndex, 0, map.Decoded.Length);
     }
 
-    /// <summary>Все корни '#'/'$' в декодированной строке map (с учётом '##').</summary>
+    /// <summary>Все корни '#'/'$' в декодированной строке map (с учётом '##' и '$$').</summary>
     public static IReadOnlyList<(int Start, int End)> RootSpans(string decoded)
     {
         var result = new List<(int, int)>();
@@ -218,9 +219,9 @@ internal static class ForeachSupport
         {
             var c = decoded[i];
             if (c != '#' && c != '$') continue;
-            if (c == '#' && i + 1 < decoded.Length && decoded[i + 1] == '#')
+            if ((c == '#' || c == '$') && i + 1 < decoded.Length && decoded[i + 1] == c)
             {
-                i++; // экранированный '#'
+                i++; // экранированный '##' или '$$'
                 continue;
             }
 

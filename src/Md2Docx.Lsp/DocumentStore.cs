@@ -63,7 +63,8 @@ internal sealed record AnalysisResult(
     string Uri,
     string Text,
     ParseResult Parsed,
-    IReadOnlyList<Md2Docx.Diagnostic> Diagnostics);
+    IReadOnlyList<Md2Docx.Diagnostic> Diagnostics,
+    ConfigRegistry Config);
 
 internal sealed class DocsrcAnalyzer(ConfigRegistry config, Func<string, string?>? fileTextReader = null)
 {
@@ -86,7 +87,7 @@ internal sealed class DocsrcAnalyzer(ConfigRegistry config, Func<string, string?
                 fileTextReader);
         }
 
-        return new AnalysisResult(uri, text, parsed, diagnostics.Items.ToList());
+        return new AnalysisResult(uri, text, parsed, diagnostics.Items.ToList(), compiler.Config);
     }
 }
 

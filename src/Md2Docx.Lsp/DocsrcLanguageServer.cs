@@ -157,6 +157,8 @@ internal sealed class DocsrcLanguageServer
         {
             Reindex();
             await AnalyzeAndPublishAsync(uri);
+            // Анализ мог загрузить сборку через @LOAD — обновляем символы с её директивами.
+            Reindex();
         }
         finally
         {
@@ -179,6 +181,8 @@ internal sealed class DocsrcLanguageServer
             {
                 await AnalyzeAndPublishAsync(document.Uri);
             }
+            // После анализа учитываем сборки, загруженные @LOAD в открытых документах.
+            Reindex();
         }
         finally
         {
@@ -794,7 +798,10 @@ internal sealed class DocsrcLanguageServer
         return analysis;
     }
 
-    private void Reindex() => _symbols.Rebuild(_documents.Texts(), _config);
+    private void Reindex() => _symbols.Rebuild(
+        _documents.Texts(),
+        _config,
+        uri => _analyses.TryGetValue(uri, out var analysis) ? analysis.Config : _config);
 
     private void ScanWorkspace(string path)
     {
@@ -895,11 +902,7 @@ internal sealed class DocsrcLanguageServer
                 break;
             }
         }
-        for (var i = index - 1; i >= 0; i--)
-        {
-            if (tokens[i].Type != TokenType.Whitespace) return tokens[i];
-        }
-        return null;
+        return index > 0 ? tokens[index - 1] : null;
     }
 
     private CompletionItem[]? ForeachCompletion(AnalysisResult analysis, int offset)

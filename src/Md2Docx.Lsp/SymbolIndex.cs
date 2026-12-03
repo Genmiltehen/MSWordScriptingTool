@@ -39,24 +39,26 @@ internal sealed class SymbolIndex
 
     public IReadOnlyList<string> Names => _byName.Keys.Order(StringComparer.Ordinal).ToList();
 
-    public void Rebuild(IReadOnlyDictionary<string, string> documents, ConfigRegistry config)
+    public void Rebuild(
+        IReadOnlyDictionary<string, string> documents,
+        ConfigRegistry config,
+        Func<string, ConfigRegistry>? configForDocument = null)
     {
         _byName.Clear();
-
-        foreach (var directive in config.Directives)
-        {
-            Add(directive.Name, true).Signatures.Add(directive.Signature);
-        }
-
-        foreach (var definition in config.InitialDefinitions)
-        {
-            Add(definition.Name, true).Signatures.Add(definition.Signature);
-        }
+        RegisterConfig(config);
 
         foreach (var (uri, text) in documents)
         {
+            // @LOAD меняет только конфиг своего документа. Для символов этого
+            // документа используем его эффективный конфиг, если анализ уже был.
+            var documentConfig = configForDocument?.Invoke(uri) ?? config;
+            if (!ReferenceEquals(documentConfig, config))
+            {
+                RegisterConfig(documentConfig);
+            }
+
             var diagnostics = new DiagnosticBag();
-            var compiler = new DocsrcCompiler(null, config);
+            var compiler = new DocsrcCompiler(null, documentConfig);
             var parsed = compiler.Parse(text, diagnostics, uri);
 
             foreach (var expression in parsed.Expressions.OfType<DefineExpression>())
@@ -88,6 +90,24 @@ internal sealed class SymbolIndex
                     info.Invocations.Add(location);
                 }
             }
+        }
+    }
+
+    private void RegisterConfig(ConfigRegistry config)
+    {
+        foreach (var directive in config.Directives)
+        {
+            Add(directive.Name, true).Signatures.Add(directive.Signature);
+        }
+
+        foreach (var directive in config.ValueDirectives)
+        {
+            Add(directive.Name, true).Signatures.Add(directive.Signature);
+        }
+
+        foreach (var definition in config.InitialDefinitions)
+        {
+            Add(definition.Name, true).Signatures.Add(definition.Signature);
         }
     }
 

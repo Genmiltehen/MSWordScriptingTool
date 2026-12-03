@@ -109,9 +109,32 @@ VS Code-клиент: `vscode-docsrc/` (отдельный npm-проект, `vs
 
 - Три выражения: текст → `INVOKE(TEXT, ...)`, `@ИМЯ<json>` → `INVOKE`,
   `#ИМЯ<сигнатура> ...` → `DEFINE`. `//` — комментарий. `@@`/`##` — экранирование.
-- `@TEXT` и обычный текст: каждая строка = отдельный вызов; whitespace-зазоры
-  между вызовами становятся inline-`TEXT`; зазоры между блоковыми директивами
-  отбрасываются.
+- `@TEXT` и обычный текст: каждая строка = отдельный вызов/абзац. Отдельных
+  whitespace-токенов и inline-склейки больше нет; значения директив вставляются
+  через интерполяцию `%{@ИМЯ ...}`.
+- **Интерполяция** (в `TEXT`, `STYLE.text`, ячейках `TABLE`, пунктах `UL`, `H3`):
+  `%{@ИМЯ аргумент|путь}` или короткая форма `%ИМЯ аргумент%`. Внутри JSON-строк
+  допускаются неэкранированные кавычки: `JsonParser` маскирует `%{...}`/`%ИМЯ...%`
+  перед `System.Text.Json` и восстанавливает после. `%%{` и `%%ИМЯ...%` — литералы.
+  Ядро: `Language/InterpolationScanner.cs`, `Language/InterpolationParser.cs`,
+  `Evaluation/TextInterpolator.cs`. Диагностики: `docsrc.interpolation-syntax`,
+  `docsrc.interpolation-unclosed`, `docsrc.interpolation-path`, `docsrc.value-unavailable`,
+  `docsrc.return-outside-macro`, `docsrc.macro-no-return`.
+- **`TOC` / `HS` / `PAGE_NUMBER`**: `@TOC` вставляет заголовок, пустой абзац и поле
+  Word TOC с готовыми пунктами (`О. Глава`/`О. Подглава`/`О. Особое`, без H3),
+  `@HS` — особый заголовок уровня главы без сдвига счётчиков, с page break до и
+  blank после, `@PAGE_NUMBER{"first_page": "2", "skip_first": "2"}` — section break
+  и нумерация страниц с учётом скрытых первых страниц, `@SECTION_BREAK` — разрыв раздела.
+  Для TOC/страниц создаётся `settings.xml` с `updateFields=true`.
+- **`INCLUDE_DOC`**: вставляет готовый `.docx` через OpenXML (тело, стили с префиксом
+  `incN_` для `styleId` и `w:name`, таблицы, изображения, гиперссылки, финальная `sectPr`)
+  и поддерживает `replace` с заменами через границы run'ов. Для базовых абзацных стилей без `basedOn`
+  явно заполняется `w:spacing` (из `docDefaults` или `0/0/240`), иначе Word применяет
+  встроенный `8pt / 1.08` и ломает пагинацию. Колонтитулы, сноски, комментарии и
+  нумерация не переносятся.
+- **Значения директив**: `#`-макрос возвращает `@RETURN`; встроенные `TEXT`, `STYLE`,
+  `H3`, `PEEK_ID`, `NEW_ID`, `REF_ID` имеют value-обработчики (`[DirectiveValue]`).
+  `%{@H3} Текст` даёт инлайн-номер подподглавы `1.1.1`, дальше идёт обычный текст.
 - **Маркеры стиля** (в `TEXT`): `&B[...]`, `&I[...]`, `&U[...]`, `&S[...]`,
   комбинации (`&BI[...]`), `&&` → литеральный `&`. Незакрытая скобка →
   предупреждение `docsrc.unclosed-style-marker` + quick fix. Парсер:
@@ -119,9 +142,9 @@ VS Code-клиент: `vscode-docsrc/` (отдельный npm-проект, `vs
   `StyledSegment` с позициями). LSP использует его для hover/completion/
   semantic tokens через `AddStyledSemanticTokens` и `MarkerHover`.
 - Новые директивы из `req.md`: `TABLE` (header/rows/meta, colSpan/rowSpan/align,
-  веса `width`), `PEEK_ID`, `NEW_ID`, `REF_ID` (всегда inline). Их сигнатуры
-  приходят из `DefaultConfig` автоматически; описания для hover/completion
-  лежат в `DirectiveDescriptions`.
+  веса `width`), `PEEK_ID`, `NEW_ID`, `REF_ID`. Их сигнатуры приходят из
+  `DefaultConfig` автоматически; описания для hover/completion лежат в
+  `DirectiveDescriptions`.
 - **`FOREACH`** — мета-директива: для каждого элемента `list` вызывает `dir`,
   аргумент каждого вызова строится по шаблону `map`. Ядро сообщает диагностики
   `docsrc.foreach-argument`, `docsrc.foreach-list`, `docsrc.foreach-list-unresolved`,
