@@ -22,6 +22,7 @@ namespace Md2Docx.Configuration;
 [StyleMapping("tableCell", "DocsrcTableCell")]
 [StyleMapping("tableHeader", "DocsrcTableHeader")]
 [StyleMapping("specialHeading", "SpecialHeading")]
+[StyleMapping("specialHeadingMixed", "SpecialHeadingMixed")]
 [StyleMapping("tocHeading", "TOCHeading")]
 [StyleMapping("toc1", "TOC1")]
 [StyleMapping("toc2", "TOC2")]
@@ -45,11 +46,12 @@ public static class DefaultConfig
         .With(
             new StyleName { Val = "Normal" },
             new StyleParagraphProperties(
+                new WidowControl(),
                 new SpacingBetweenLines
                 {
                     After = "0",
                     Before = "0",
-                    Line = "240",
+                    Line = "264",
                     LineRule = LineSpacingRuleValues.Auto
                 },
                 new Indentation { FirstLine = FirstLineIndentTwips.ToString() },
@@ -62,6 +64,7 @@ public static class DefaultConfig
                     EastAsia = "Times New Roman",
                     ComplexScript = "Times New Roman"
                 },
+                new Color { Val = "000000" },
                 new FontSize { Val = "28" },
                 new FontSizeComplexScript { Val = "28" }));
 
@@ -73,7 +76,20 @@ public static class DefaultConfig
             .With(
                 new UIPriority { Val = 1 },
                 new PrimaryStyle(),
-                new StyleParagraphProperties(new Justification { Val = JustificationValues.Left }),
+                new StyleParagraphProperties(
+                    new KeepNext(),
+                    new KeepLines(),
+                    new SuppressAutoHyphens(),
+                    new SpacingBetweenLines
+                    {
+                        // Пробельная строка после заголовка. BeforeLines не задаём:
+                        // иначе после H1 + перед H2 получаются две пустые строки.
+                        AfterLines = 100,
+                        Line = "240",
+                        LineRule = LineSpacingRuleValues.Auto
+                    },
+                    new Indentation { Left = FirstLineIndentTwips.ToString(), FirstLine = "0" },
+                    new Justification { Val = JustificationValues.Left }),
                 new StyleRunProperties(new Bold()));
 
         // OutlineLevel включает стрелочку интерактивной структуры и оглавление.
@@ -85,8 +101,9 @@ public static class DefaultConfig
         yield return ParagraphStyle("Heading2", "О. Подглава", "Heading")
             .With(new StyleParagraphProperties(new OutlineLevel { Val = 1 }));
 
-        yield return ParagraphStyle("Heading3", "О. Пункт", "Heading")
-            .With(new StyleParagraphProperties(new OutlineLevel { Val = 2 }));
+        // Пункты по ГОСТ не имеют заголовков и не должны попадать в содержание,
+        // поэтому у Heading3 нет outlineLvl.
+        yield return ParagraphStyle("Heading3", "О. Пункт", "Heading");
 
         // Особый заголовок уровня главы, который не участвует в счётчиках H1/H2/H3.
         yield return ParagraphStyle("SpecialHeading", "О. Особое", "Heading1")
@@ -94,6 +111,10 @@ public static class DefaultConfig
                 new StyleParagraphProperties(
                     new Indentation { Left = "0", FirstLine = "0" },
                     new Justification { Val = JustificationValues.Center }));
+
+        // Особый заголовок без Caps — для «Реферат», «Список источников» и т. п.
+        yield return ParagraphStyle("SpecialHeadingMixed", "О. Особое строчное", "SpecialHeading")
+            .With(new StyleRunProperties(new Caps { Val = false }));
 
         // Заголовок оглавления.
         yield return ParagraphStyle("TOCHeading", "О. Содержание", "Normal")
@@ -103,32 +124,38 @@ public static class DefaultConfig
                     new Justification { Val = JustificationValues.Center }),
                 new StyleRunProperties(new Bold()));
 
-        // Стили элементов TOC. Имена toc 1/toc 2 используются полем Word TOC.
-        yield return ParagraphStyle("TOC1", "toc 1", "Normal")
+        // Стили элементов TOC. Имена toc 1/toc 2 используются полем Word TOC,
+        // поэтому это встроенные стили, а не customStyle.
+        yield return BuiltInParagraphStyle("TOC1", "toc 1", "Normal")
             .With(
                 new StyleParagraphProperties(
+                    new KeepLines(),
                     new Tabs(new TabStop
                     {
                         Val = TabStopValues.Right,
                         Leader = TabStopLeaderCharValues.Dot,
-                        Position = 9628
+                        Position = 9638
                     }),
-                    new SpacingBetweenLines { After = "100", Line = "240", LineRule = LineSpacingRuleValues.Auto }),
+                    new SpacingBetweenLines { After = "100", Line = "240", LineRule = LineSpacingRuleValues.Auto },
+                    new Indentation { Left = "0", FirstLine = "0" },
+                    new Justification { Val = JustificationValues.Left }),
                 new StyleRunProperties(
                     new RunFonts { Ascii = "Times New Roman", HighAnsi = "Times New Roman" },
                     new FontSize { Val = "28" }));
 
-        yield return ParagraphStyle("TOC2", "toc 2", "Normal")
+        yield return BuiltInParagraphStyle("TOC2", "toc 2", "Normal")
             .With(
                 new StyleParagraphProperties(
+                    new KeepLines(),
                     new Tabs(new TabStop
                     {
                         Val = TabStopValues.Right,
                         Leader = TabStopLeaderCharValues.Dot,
-                        Position = 9628
+                        Position = 9638
                     }),
                     new SpacingBetweenLines { After = "100", Line = "240", LineRule = LineSpacingRuleValues.Auto },
-                    new Indentation { Left = "221" }),
+                    new Indentation { Left = FirstLineIndentTwips.ToString(), FirstLine = "0" },
+                    new Justification { Val = JustificationValues.Left }),
                 new StyleRunProperties(
                     new RunFonts { Ascii = "Times New Roman", HighAnsi = "Times New Roman" },
                     new FontSize { Val = "28" }));
@@ -147,6 +174,13 @@ public static class DefaultConfig
         yield return ParagraphStyle("CodeBlock", "Код", "Normal")
             .With(
                 new StyleParagraphProperties(
+                    new SpacingBetweenLines
+                    {
+                        After = "0",
+                        Before = "0",
+                        Line = "240",
+                        LineRule = LineSpacingRuleValues.Auto
+                    },
                     new Indentation { FirstLine = "0", Left = "0" },
                     new Justification { Val = JustificationValues.Left }),
                 new StyleRunProperties(
@@ -231,6 +265,19 @@ public static class DefaultConfig
             new BasedOn { Val = basedOn },
             new NextParagraphStyle { Val = "Normal" });
 
+    /// <summary>Встроенный стиль Word (например, toc 1/toc 2) — без customStyle.</summary>
+    private static Style BuiltInParagraphStyle(string id, string name, string basedOn) =>
+        new Style
+        {
+            Type = StyleValues.Paragraph,
+            StyleId = id,
+            CustomStyle = false
+        }
+        .With(
+            new StyleName { Val = name },
+            new BasedOn { Val = basedOn },
+            new NextParagraphStyle { Val = "Normal" });
+
     private static Style With(this Style style, params OpenXmlElement[] children)
     {
         foreach (var child in children)
@@ -268,6 +315,25 @@ public static class DefaultConfig
         }
 
         context.LoadAssembly(path.Value);
+    }
+
+    // Документные настройки settings.xml. Глобальны для документа; несколько
+    // вызовов объединяются, последнее значение ключа побеждает.
+    [Directive("SETTINGS", "object")]
+    public static void Settings(BuilderContext context, DataValue argument)
+    {
+        if (argument is not ObjectValue obj)
+        {
+            context.Diagnostics.Warning(
+                "SETTINGS ожидает объект { \"ключ\": \"значение\" }.",
+                context.CurrentPosition,
+                null,
+                context.CurrentLength,
+                "docsrc.settings-value");
+            return;
+        }
+
+        context.Document.Settings.Apply(obj, context.Diagnostics, context.CurrentPosition, context.CurrentLength);
     }
 
     [Directive("INCLUDE", "\"string\"")]
@@ -539,9 +605,15 @@ public static class DefaultConfig
 
     private static void AddPageBreak(BuilderContext context)
     {
+        // В начале документа разрыв не нужен: иначе появляется пустая первая страница.
+        // PageNumberingBlock не выводит контент и не делает документ «начатым».
+        if (!context.Document.Blocks.Any(block => block is not PageNumberingBlock))
+        {
+            return;
+        }
+
         // Section break уже начинает новую страницу; второй разрыв дал бы пустой лист.
-        if (context.Document.Blocks.Count > 0
-            && context.Document.Blocks[^1] is PageBreakBlock or SectionBreakBlock)
+        if (context.Document.Blocks[^1] is PageBreakBlock or SectionBreakBlock)
         {
             return;
         }
@@ -559,7 +631,7 @@ public static class DefaultConfig
         NewPage(context, argument);
         context.AdvanceChapter();
 
-        var title = BuiltinActions.AsString(argument);
+        var title = NormalizeHeadingTitle(context, BuiltinActions.AsString(argument));
         Style(context, new ObjectValue(new Dictionary<string, DataValue>
         {
             ["type"] = new StringValue("heading1"),
@@ -570,17 +642,13 @@ public static class DefaultConfig
     [Directive("H2", "\"string\"")]
     public static void H2(BuilderContext context, DataValue argument)
     {
-        Blank(context, argument);
-
         context.AdvanceSection();
-        var title = BuiltinActions.AsString(argument);
+        var title = NormalizeHeadingTitle(context, BuiltinActions.AsString(argument));
         Style(context, new ObjectValue(new Dictionary<string, DataValue>
         {
             ["type"] = new StringValue("heading2"),
             ["text"] = $"{context.GetHeadingNumber(2)} {title}"
         }));
-
-        Blank(context, argument);
     }
 
     [Directive("H3", "\"string\"")]
@@ -603,23 +671,101 @@ public static class DefaultConfig
         return $"&BI[{context.GetHeadingNumber(3)}]";
     }
 
+    private static string NormalizeHeadingTitle(BuilderContext context, string title)
+    {
+        var result = title.TrimEnd();
+        if (result.EndsWith('.'))
+        {
+            context.Diagnostics.Warning(
+                "В конце заголовка раздела/подраздела точка не ставится — она удалена.",
+                context.CurrentPosition,
+                null,
+                context.CurrentLength,
+                "docsrc.heading-dot");
+            result = result[..^1].TrimEnd();
+        }
+
+        return result;
+    }
+
     // Особый заголовок уровня главы: внешне как H1, но счётчики не меняются.
     [Directive("HS", "\"string\"")]
-    public static void SpecialHeading(BuilderContext context, DataValue argument)
+    public static void SpecialHeading(BuilderContext context, DataValue argument) =>
+        AddSpecialHeading(context, BuiltinActions.AsString(argument), "specialHeading");
+
+    [Directive("HS", "{\"text\": \"string\"}")]
+    public static void SpecialHeadingText(BuilderContext context, DataValue argument)
+    {
+        if (argument is ObjectValue obj
+            && obj.Properties.TryGetValue("text", out var textValue))
+        {
+            AddSpecialHeading(context, BuiltinActions.AsString(textValue), "specialHeading");
+            return;
+        }
+
+        context.Diagnostics.Warning(
+            "HS ожидает {\"text\": \"string\"}.",
+            context.CurrentPosition,
+            null,
+            context.CurrentLength,
+            "docsrc.hs-argument");
+    }
+
+    [Directive("HS", "{\"text\": \"string\", \"case\": \"string\"}")]
+    public static void SpecialHeadingCase(BuilderContext context, DataValue argument)
+    {
+        if (argument is not ObjectValue obj
+            || !obj.Properties.TryGetValue("text", out var textValue))
+        {
+            context.Diagnostics.Warning(
+                "HS ожидает {\"text\": \"string\", \"case\": \"upper|sentence\"}.",
+                context.CurrentPosition,
+                null,
+                context.CurrentLength,
+                "docsrc.hs-argument");
+            return;
+        }
+
+        var styleKey = "specialHeading";
+        if (obj.Properties.TryGetValue("case", out var caseValue))
+        {
+            var casing = BuiltinActions.AsString(caseValue).Trim().ToLowerInvariant();
+            styleKey = casing switch
+            {
+                "upper" or "uppercase" => "specialHeading",
+                "sentence" or "mixed" => "specialHeadingMixed",
+                _ => WarnSpecialHeadingCase(context, casing)
+            };
+        }
+
+        AddSpecialHeading(context, BuiltinActions.AsString(textValue), styleKey);
+    }
+
+    private static string WarnSpecialHeadingCase(BuilderContext context, string value)
+    {
+        context.Diagnostics.Warning(
+            $"HS: неизвестный регистр «{value}» (ожидается upper/sentence).",
+            context.CurrentPosition,
+            null,
+            context.CurrentLength,
+            "docsrc.hs-case");
+        return "specialHeading";
+    }
+
+    private static void AddSpecialHeading(BuilderContext context, string title, string styleKey)
     {
         // Не дублируем разрыв, если перед @HS уже стоит @PAGE_BREAK/@SECTION_BREAK.
         if (context.Document.Blocks.Count == 0
             || context.Document.Blocks[^1] is not (PageBreakBlock or SectionBreakBlock))
         {
-            NewPage(context, argument);
+            AddPageBreak(context);
         }
 
         Style(context, new ObjectValue(new Dictionary<string, DataValue>
         {
-            ["type"] = new StringValue("specialHeading"),
-            ["text"] = new StringValue(BuiltinActions.AsString(argument))
+            ["type"] = new StringValue(styleKey),
+            ["text"] = new StringValue(NormalizeHeadingTitle(context, title))
         }));
-        Blank(context, argument);
     }
 
     // Оглавление: заголовок + поле TOC, настроенное как в эталонном документе.
@@ -673,7 +819,10 @@ public static class DefaultConfig
         // Титул/содержание должны остаться без колонтитула: начинаем новую секцию.
         var needsSectionBreak = context.Document.Blocks.Count > 0
                                 && context.Document.Blocks[^1] is not SectionBreakBlock;
-        context.Document.Add(new PageNumberingBlock(firstPage + skipFirst, firstPage));
+        context.Document.Add(new PageNumberingBlock(
+            firstPage + skipFirst,
+            firstPage,
+            needsSectionBreak));
         if (needsSectionBreak)
         {
             // Оставляем section break последним блоком: следующий @NEWPAGE не создаст

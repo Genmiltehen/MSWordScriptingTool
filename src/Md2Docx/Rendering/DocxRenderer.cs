@@ -41,6 +41,19 @@ public static class DocxRenderer
 
         var stylesPart = part.AddNewPart<StyleDefinitionsPart>();
         stylesPart.Styles = new Styles();
+        if (!string.IsNullOrWhiteSpace(model.Settings.Language))
+        {
+            var language = model.Settings.Language;
+            stylesPart.Styles.Append(new DocDefaults(
+                new RunPropertiesDefault(
+                    new RunPropertiesBaseStyle(
+                        new Languages
+                        {
+                            Val = language,
+                            EastAsia = language,
+                            Bidi = language
+                        }))));
+        }
         foreach (var style in options.StyleDefinitions.Values)
         {
             stylesPart.Styles.Append((Style)style.CloneNode(true));
@@ -55,28 +68,18 @@ public static class DocxRenderer
 
         var body = part.Document.Body!;
         var sectionProperties = engine.FinalSectionProperties ?? CreateDefaultSectionProperties();
-        if (engine.PageNumbersEnabled)
-        {
-            engine.AttachPageNumbers(sectionProperties, engine.PageNumberStart);
-            if (engine.PageNumberFirst is { } firstPage)
-            {
-                var firstSection = body.Descendants<SectionProperties>().FirstOrDefault();
-                if (firstSection is not null)
-                {
-                    engine.SetPageNumberStart(firstSection, firstPage);
-                }
-            }
-        }
-
+        engine.FinalizeSections(sectionProperties);
         body.Append(sectionProperties);
-        if (engine.NeedsFieldUpdate)
+
+        if (DocumentSettingsWriter.HasContent(model.Settings, engine.NeedsFieldUpdate))
         {
             var settingsPart = part.DocumentSettingsPart ?? part.AddNewPart<DocumentSettingsPart>();
             settingsPart.Settings ??= new Settings();
-            if (settingsPart.Settings.GetFirstChild<UpdateFieldsOnOpen>() is null)
-            {
-                settingsPart.Settings.Append(new UpdateFieldsOnOpen { Val = true });
-            }
+            DocumentSettingsWriter.Apply(
+                settingsPart.Settings,
+                model.Settings,
+                engine.NeedsFieldUpdate,
+                diagnostics);
         }
 
         document.Save();
@@ -125,6 +128,7 @@ public static class DocxRenderer
                 "heading1" => 1,
                 "heading2" => 2,
                 "specialHeading" => 1,
+                "specialHeadingMixed" => 1,
                 _ => 0
             };
             if (level == 0) continue;
@@ -146,9 +150,13 @@ public static class DocxRenderer
         private readonly IReadOnlyList<TocEntry> _tocEntries;
         private readonly Dictionary<ParagraphBlock, string> _headingBookmarks =
             new(ReferenceEqualityComparer.Instance);
+        private readonly List<SectionProperties> _sections = [];
         private uint _nextDrawingId = 1;
         private int _nextBookmarkId = 1;
         private int _includedDocumentCounter;
+        private bool _pageNumberBoundaryPending;
+        private bool _pageNumbersActive;
+        private int _firstNumberedSectionIndex = -1;
 
         public Engine(
             MainDocumentPart part,
@@ -209,6 +217,15 @@ public static class DocxRenderer
                     break;
                 case PageNumberingBlock pageNumbering:
                     PageNumbersEnabled = true;
+                    if (pageNumbering.BoundaryAfter)
+                    {
+                        _pageNumberBoundaryPending = true;
+                    }
+                    else
+                    {
+                        _pageNumbersActive = true;
+                    }
+
                     if (pageNumbering.StartPage is { } startPage)
                     {
                         PageNumberStart = startPage;
@@ -234,12 +251,15 @@ public static class DocxRenderer
 
             if (_tocEntries.Count == 0)
             {
+                _diagnostics.Warning(
+                    "TOC: в документе нет заголовков, которые попадают в содержание.",
+                    SourcePosition.Start,
+                    null,
+                    0,
+                    "docsrc.toc-empty");
+
                 var empty = NewParagraph("toc1");
                 AppendTocBegin(empty);
-                empty.Append(new Run(new Text("Оглавление пусто.")
-                {
-                    Space = SpaceProcessingModeValues.Preserve
-                }));
                 empty.Append(new Run(new FieldChar { FieldCharType = FieldCharValues.End }));
                 body.Append(empty);
                 NeedsFieldUpdate = true;
@@ -288,8 +308,7 @@ public static class DocxRenderer
                 FieldCharType = FieldCharValues.Begin,
                 Dirty = true
             }));
-            paragraph.Append(new Run(new FieldCode(
-                " TOC \\f \\t \"О. Глава;1;О. Подглава;2;О. Особое;1\" ")
+            paragraph.Append(new Run(new FieldCode(" TOC \\h \\z \\u ")
             {
                 Space = SpaceProcessingModeValues.Preserve
             }));
@@ -1100,16 +1119,32 @@ public static class DocxRenderer
 
         private void WriteCode(CodeBlock block)
         {
-            var paragraph = NewParagraph(block.StyleKey ?? "codeBlock");
-            var lines = block.Text.Replace("\r\n", "\n").Split('\n');
-            for (var i = 0; i < lines.Length; i++)
+            var lines = block.Text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+            foreach (var line in lines)
             {
-                var text = new Text(lines[i]) { Space = SpaceProcessingModeValues.Preserve };
-                var run = new Run(text);
-                if (i < lines.Length - 1) run.Append(new Break());
-                paragraph.Append(run);
+                var paragraph = NewParagraph(block.StyleKey ?? "codeBlock");
+
+                // Каждая строка — отдельный абзац: так работают разрывы страниц,
+                // нумерация строк и табуляции. '\t' внутри w:t не даёт таб.
+                var parts = line.Split('\t');
+                for (var i = 0; i < parts.Length; i++)
+                {
+                    if (i > 0)
+                    {
+                        paragraph.Append(new Run(new TabChar()));
+                    }
+
+                    if (parts[i].Length > 0)
+                    {
+                        paragraph.Append(new Run(new Text(parts[i])
+                        {
+                            Space = SpaceProcessingModeValues.Preserve
+                        }));
+                    }
+                }
+
+                _part.Document!.Body!.Append(paragraph);
             }
-            _part.Document!.Body!.Append(paragraph);
         }
 
         private void WriteImage(ImageBlock block)
@@ -1256,7 +1291,77 @@ public static class DocxRenderer
         private void WriteSectionBreak()
         {
             var section = CreateDefaultSectionProperties();
+            _sections.Add(section);
+
+            if (_pageNumberBoundaryPending)
+            {
+                // Этот sectPr закрывает секцию до начала нумерации. Колонтитул
+                // получит следующая секция, а не эта.
+                _pageNumberBoundaryPending = false;
+                _pageNumbersActive = true;
+            }
+            else if (_pageNumbersActive)
+            {
+                if (_firstNumberedSectionIndex < 0)
+                {
+                    _firstNumberedSectionIndex = _sections.Count - 1;
+                }
+
+                AttachPageNumbers(section, null);
+            }
+
             _part.Document!.Body!.Append(new Paragraph(new ParagraphProperties(section)));
+        }
+
+        /// <summary>
+        /// Добавляет финальную sectPr и вешает колонтитул на все секции, начиная
+        /// с той, где включена нумерация. Стартовый номер задаётся только первой
+        /// нумерованной секции, иначе после @SECTION_BREAK номера откатываются.
+        /// </summary>
+        public void FinalizeSections(SectionProperties finalSection)
+        {
+            _sections.Add(finalSection);
+
+            if (!PageNumbersEnabled)
+            {
+                return;
+            }
+
+            if (_pageNumberBoundaryPending)
+            {
+                // @PAGE_NUMBER без следующего @SECTION_BREAK: нумерация
+                // начинается в финальной секции.
+                _pageNumberBoundaryPending = false;
+                _pageNumbersActive = true;
+            }
+
+            if (_pageNumbersActive && _firstNumberedSectionIndex < 0)
+            {
+                _firstNumberedSectionIndex = _sections.Count - 1;
+            }
+
+            if (_pageNumbersActive)
+            {
+                AttachPageNumbers(finalSection, null);
+            }
+
+            var firstNumbered = _firstNumberedSectionIndex;
+            if (firstNumbered < 0)
+            {
+                firstNumbered = _sections.Count - 1;
+            }
+
+            if (PageNumberStart is { } start)
+            {
+                SetPageNumberStart(_sections[firstNumbered], start);
+            }
+
+            // Номера на скрытых первых страницах считаются, но не печатаются:
+            // задаём старт первой секции и не вешаем на неё колонтитул.
+            if (PageNumberFirst is { } firstPage && firstNumbered > 0)
+            {
+                SetPageNumberStart(_sections[0], firstPage);
+            }
         }
 
         private Paragraph NewParagraph(string? styleKey)

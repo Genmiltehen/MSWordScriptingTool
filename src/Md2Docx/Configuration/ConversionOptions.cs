@@ -10,6 +10,20 @@ public sealed class ConversionOptions
 
     public double MaxImageWidthCm { get; set; } = 15.0;
 
+    /// <summary>Документные настройки settings.xml; @SETTINGS переопределяет их.</summary>
+    public DocumentSettings DocumentSettings { get; set; } = new()
+    {
+        Language = "ru-RU",
+        AutoHyphenation = true,
+        HyphenationZone = 360,
+        ConsecutiveHyphenLimit = 2,
+        DoNotHyphenateCaps = true,
+        DefaultTabStop = 720
+    };
+
+    /// <summary>Нормализовать нестандартные тире/дефисы с предупреждением.</summary>
+    public bool NormalizeDashes { get; set; } = true;
+
     /// <summary>Логический ключ стиля -> идентификатор стиля Open XML.</summary>
     public Dictionary<string, string> Styles { get; set; } = new(StringComparer.OrdinalIgnoreCase)
     {

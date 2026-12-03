@@ -32,6 +32,7 @@ internal static class DirectiveDescriptions
     private static readonly Dictionary<string, string> Texts = new(StringComparer.Ordinal)
     {
         ["LOAD"] = "Загружает пользовательскую сборку (.dll) с директивами и стилями. Допустима только в начале документа.",
+        ["SETTINGS"] = "Документные настройки settings.xml: язык, переносы, updateFields, tab stop, compatibility. Глобальны для документа.",
         ["INCLUDE"] = "Вставляет содержимое другого .docsrc файла и вычисляет его.",
         ["INCLUDE_DOC"] = "Вставляет тело готового .docx (стили, таблицы, изображения, секцию) с необязательными заменами текста.",
         ["TOC"] = "Вставляет заголовок «СОДЕРЖАНИЕ» и поле TOC; в Word обновляется по стилям О. Глава / О. Подглава / О. Особое.",

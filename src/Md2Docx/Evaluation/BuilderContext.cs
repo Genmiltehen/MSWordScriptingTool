@@ -40,6 +40,7 @@ public sealed class BuilderContext
         Config = config;
         Diagnostics = diagnostics;
         BaseDirectory = baseDirectory;
+        Document.Settings = options.DocumentSettings.Clone();
         _sourceDirectories.Push(baseDirectory);
     }
 

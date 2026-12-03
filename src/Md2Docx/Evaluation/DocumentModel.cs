@@ -1,3 +1,5 @@
+using Md2Docx.Configuration;
+
 namespace Md2Docx.Evaluation;
 
 /// <summary>Диапазон исходного маркера, поглощённого при слипании run'ов.</summary>
@@ -107,8 +109,14 @@ public sealed record SectionBreakBlock : DocumentBlock;
 /// <summary>Заголовок «СОДЕРЖАНИЕ» и поле TOC для обновления в Word.</summary>
 public sealed record TableOfContentsBlock(string Title) : DocumentBlock;
 
-/// <summary>Нумерация страниц в нижнем колонтитуле.</summary>
-public sealed record PageNumberingBlock(int? StartPage = null, int? FirstPage = null) : DocumentBlock;
+/// <summary>
+/// Нумерация страниц в нижнем колонтитуле. BoundaryAfter означает, что сразу
+/// за блоком идёт section break, закрывающий секцию без номеров (титул/содержание).
+/// </summary>
+public sealed record PageNumberingBlock(
+    int? StartPage = null,
+    int? FirstPage = null,
+    bool BoundaryAfter = false) : DocumentBlock;
 
 /// <summary>Горизонтальное выравнивание текста в ячейке таблицы.</summary>
 public enum TableCellAlignment
@@ -170,6 +178,9 @@ public sealed record TableBlock(
 public sealed class DocumentModel
 {
     public List<DocumentBlock> Blocks { get; } = [];
+
+    /// <summary>Настройки документа; @SETTINGS меняет их до рендера.</summary>
+    public DocumentSettings Settings { get; set; } = new();
 
     public void Add(DocumentBlock block) => Blocks.Add(block);
 }
