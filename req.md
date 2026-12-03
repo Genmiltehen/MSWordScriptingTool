@@ -200,6 +200,36 @@ JSON-строки `@TEXT"..."`:
 - Ошибки: `docsrc.load-path` (пустой аргумент), `docsrc.load-not-found`
   (файл не найден), `docsrc.load-error` (не удалось загрузить сборку или её конфиг).
 
+### SETTINGS {"ключ": "значение"}
+
+Документные настройки `settings.xml` и `docDefaults`. Глобальны для документа:
+несколько `@SETTINGS` объединяются, последнее значение ключа побеждает.
+Директива ничего не печатает.
+
+```docsrc
+@SETTINGS{
+  "language": "ru-RU",
+  "autoHyphenation": "true",
+  "hyphenationZone": "360",
+  "consecutiveHyphenLimit": "2",
+  "doNotHyphenateCaps": "true",
+  "updateFieldsOnOpen": "true",
+  "defaultTabStop": "720",
+  "evenAndOddHeaders": "false",
+  "mirrorMargins": "false",
+  "compatibility": {"doNotExpandShiftReturn": "true"}
+}
+```
+
+- `language` пишется в `styles.xml` (`docDefaults`), остальное — в `settings.xml`.
+- Значения — строки: `"true"`/`"false"`, `"1"`/`"0"`, числа.
+- Неизвестный ключ — `docsrc.settings-unknown`; неверное значение —
+  `docsrc.settings-value`.
+- `compatibility` — объект boolean-флагов; имена соответствуют элементам
+  `w:compat` (`doNotExpandShiftReturn`, `doNotBreakWrappedTables` и т. п.).
+- Размер страницы, поля и ориентация — не `settings.xml`, для них будет
+  отдельная директива секции.
+
 ### INCLUDE {"path": "string"}
 
 Буквально втавляет содержание другого .docsrc документа для последующего вычисления. При вычислении мгновенно вычисляется целиком.
