@@ -15,7 +15,9 @@ public sealed class DocsrcCompiler
     public DocsrcCompiler(ConversionOptions? options = null, ConfigRegistry? config = null)
     {
         Options = options ?? new ConversionOptions();
-        Config = config ?? ConfigLoader.Load();
+        // @LOAD меняет конфиг во время вычисления. Копия не даёт одному документу
+        // (особенно в LSP) влиять на конфиг других документов.
+        Config = config is null ? ConfigLoader.Load() : config.Clone();
 
         foreach (var pair in Config.Styles)
         {

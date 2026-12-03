@@ -15,123 +15,168 @@ public static class ConfigLoader
         var registry = new ConfigRegistry { SourceAssembly = assembly ?? defaultAssembly };
         var diagnostics = new DiagnosticBag();
 
-        Assembly[] assemblies = assembly is not null && assembly != defaultAssembly
-            ? [defaultAssembly, assembly]
-            : [defaultAssembly];
-
-        foreach (var currentAssembly in assemblies)
+        LoadInto(registry, defaultAssembly, diagnostics);
+        if (assembly is not null && assembly != defaultAssembly)
         {
+            LoadInto(registry, assembly, diagnostics);
+        }
 
-            foreach (var type in GetConfigTypes(currentAssembly))
+        return registry;
+    }
+
+    /// <summary>Загружает конфиг только из указанной сборки (без встроенного конфига).</summary>
+    public static ConfigRegistry LoadAssembly(Assembly assembly, DiagnosticBag? diagnostics = null)
+    {
+        var registry = new ConfigRegistry { SourceAssembly = assembly };
+        LoadInto(registry, assembly, diagnostics ?? new DiagnosticBag());
+        return registry;
+    }
+
+    private static void LoadInto(ConfigRegistry registry, Assembly assembly, DiagnosticBag diagnostics)
+    {
+        foreach (var type in GetConfigTypes(assembly))
+        {
+            var instance = CreateInstance(type);
+
+            foreach (var attribute in type.GetCustomAttributes<StyleMappingAttribute>())
             {
-                var instance = CreateInstance(type);
+                registry.Styles[attribute.Key] = attribute.Style;
+            }
 
-                foreach (var attribute in type.GetCustomAttributes<StyleMappingAttribute>())
+            foreach (var member in type.GetMembers(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static))
+            {
+                if (member.GetCustomAttribute<StyleMappingAttribute>() is { } styleAttribute)
                 {
-                    registry.Styles[attribute.Key] = attribute.Style;
+                    registry.Styles[styleAttribute.Key] = styleAttribute.Style;
                 }
+            }
 
-                foreach (var member in type.GetMembers(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static))
+            foreach (var initial in type.GetCustomAttributes<InitialDirectiveAttribute>())
+            {
+                var parseDiagnostics = new DiagnosticBag();
+                var sourceName = $"config:{type.Name}";
+                var tokens = new Lexer(initial.Definition, parseDiagnostics, sourceName).Tokenize();
+                var expressions = new Parser(tokens, parseDiagnostics, sourceName).Parse();
+                if (parseDiagnostics.HasErrors)
                 {
-                    if (member.GetCustomAttribute<StyleMappingAttribute>() is { } styleAttribute)
-                    {
-                        registry.Styles[styleAttribute.Key] = styleAttribute.Style;
-                    }
+                    throw new InvalidOperationException(
+                        string.Join(Environment.NewLine, parseDiagnostics.Items.Select(d => d.ToString())));
                 }
+                registry.InitialDefinitions.AddRange(expressions.OfType<DefineExpression>());
+            }
 
-                foreach (var initial in type.GetCustomAttributes<InitialDirectiveAttribute>())
+            foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static))
+            {
+                if (method.GetCustomAttribute<DirectiveAttribute>() is { } directive)
                 {
-                    var parseDiagnostics = new DiagnosticBag();
-                    var sourceName = $"config:{type.Name}";
-                    var tokens = new Lexer(initial.Definition, parseDiagnostics, sourceName).Tokenize();
-                    var expressions = new Parser(tokens, parseDiagnostics, sourceName).Parse();
-                    if (parseDiagnostics.HasErrors)
+                    var signature = directive.Signature is null
+                        ? new SignatureValue("any")
+                        : SignatureParser.FromJsonText(
+                            directive.Signature,
+                            diagnostics,
+                            SourcePosition.Start)
+                          ?? new SignatureValue("any");
+
+                    var target = method.IsStatic ? null : instance;
+                    if (target is null && !method.IsStatic)
                     {
                         throw new InvalidOperationException(
-                            string.Join(Environment.NewLine, parseDiagnostics.Items.Select(d => d.ToString())));
+                            $"Директива «{directive.Name}» объявлена в нестатическом классе без конструктора по умолчанию.");
                     }
-                    registry.InitialDefinitions.AddRange(expressions.OfType<DefineExpression>());
+                    var parameters = method.GetParameters();
+                    Func<BuilderContext, DataValue, bool, InlineTextStyle?, object?> handler = parameters.Length switch
+                    {
+                        2 => (ctx, arg, _, _) => method.Invoke(target, [ctx, arg]),
+                        3 when parameters[2].ParameterType == typeof(bool) =>
+                            (ctx, arg, inline, _) => method.Invoke(target, [ctx, arg, inline]),
+                        4 when parameters[2].ParameterType == typeof(bool)
+                               && parameters[3].ParameterType == typeof(InlineTextStyle) =>
+                            (ctx, arg, inline, style) => method.Invoke(target, [ctx, arg, inline, style]),
+                        _ => throw new InvalidOperationException(
+                            $"Директива «{directive.Name}» должна принимать (BuilderContext, DataValue); "
+                            + "устаревшие перегрузки с bool inline и InlineTextStyle тоже поддерживаются.")
+                    };
+                    registry.Directives.Add(new DirectiveRegistration(
+                        directive.Name,
+                        signature,
+                        handler));
                 }
 
-                foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static))
+                if (method.GetCustomAttribute<DirectiveValueAttribute>() is { } directiveValue)
                 {
-                    if (method.GetCustomAttribute<DirectiveAttribute>() is { } directive)
-                    {
-                        var signature = directive.Signature is null
-                            ? new SignatureValue("any")
-                            : SignatureParser.FromJsonText(
-                                directive.Signature,
-                                diagnostics,
-                                SourcePosition.Start)
-                              ?? new SignatureValue("any");
+                    var signature = directiveValue.Signature is null
+                        ? new SignatureValue("any")
+                        : SignatureParser.FromJsonText(
+                            directiveValue.Signature,
+                            diagnostics,
+                            SourcePosition.Start)
+                          ?? new SignatureValue("any");
 
-                        var target = method.IsStatic ? null : instance;
-                        if (target is null && !method.IsStatic)
+                    var target = method.IsStatic ? null : instance;
+                    if (target is null && !method.IsStatic)
+                    {
+                        throw new InvalidOperationException(
+                            $"Value-директива «{directiveValue.Name}» объявлена в нестатическом классе без конструктора по умолчанию.");
+                    }
+
+                    var valueParameters = method.GetParameters();
+                    if (valueParameters.Length != 2
+                        || valueParameters[0].ParameterType != typeof(BuilderContext)
+                        || valueParameters[1].ParameterType != typeof(DataValue))
+                    {
+                        throw new InvalidOperationException(
+                            $"Value-директива «{directiveValue.Name}» должна принимать (BuilderContext, DataValue).");
+                    }
+
+                    registry.ValueDirectives.Add(new DirectiveValueRegistration(
+                        directiveValue.Name,
+                        signature,
+                        (ctx, arg) => method.Invoke(target, [ctx, arg]) switch
+                        {
+                            null => null,
+                            DataValue data => data,
+                            string text => new StringValue(text),
+                            var other => new StringValue(other.ToString() ?? string.Empty)
+                        }));
+                }
+
+                if (method.GetCustomAttribute<StyleProviderAttribute>() is not null)
+                {
+                    var target = method.IsStatic ? null : instance;
+                    var result = method.Invoke(target, null);
+                    var styles = result switch
+                    {
+                        Style single => [single],
+                        IEnumerable<Style> many => many,
+                        null => [],
+                        _ => throw new InvalidOperationException(
+                            $"StyleProvider «{method.Name}» должен возвращать Style или IEnumerable<Style>.")
+                    };
+                    foreach (var style in styles)
+                    {
+                        if (string.IsNullOrWhiteSpace(style.StyleId?.Value))
                         {
                             throw new InvalidOperationException(
-                                $"Директива «{directive.Name}» объявлена в нестатическом классе без конструктора по умолчанию.");
+                                $"StyleProvider «{method.Name}» вернул стиль без StyleId.");
                         }
-                        var parameters = method.GetParameters();
-                        Func<BuilderContext, DataValue, bool, InlineTextStyle?, object?> handler = parameters.Length switch
-                        {
-                            2 => (ctx, arg, _, _) => method.Invoke(target, [ctx, arg]),
-                            3 when parameters[2].ParameterType == typeof(bool) =>
-                                (ctx, arg, inline, _) => method.Invoke(target, [ctx, arg, inline]),
-                            4 when parameters[2].ParameterType == typeof(bool)
-                                   && parameters[3].ParameterType == typeof(InlineTextStyle) =>
-                                (ctx, arg, inline, style) => method.Invoke(target, [ctx, arg, inline, style]),
-                            _ => throw new InvalidOperationException(
-                                $"Директива «{directive.Name}» должна принимать (BuilderContext, DataValue), "
-                                + "(BuilderContext, DataValue, bool inline) "
-                                + "или (BuilderContext, DataValue, bool inline, InlineTextStyle? style).")
-                        };
-                        registry.Directives.Add(new DirectiveRegistration(
-                            directive.Name,
-                            signature,
-                            handler));
+                        registry.StyleDefinitions[style.StyleId.Value!] = style;
                     }
+                }
 
-                    if (method.GetCustomAttribute<StyleProviderAttribute>() is not null)
+                if (method.GetCustomAttribute<TextHandlerAttribute>() is not null)
+                {
+                    var target = method.IsStatic ? null : instance;
+                    if (target is null && !method.IsStatic)
                     {
-                        var target = method.IsStatic ? null : instance;
-                        var result = method.Invoke(target, null);
-                        var styles = result switch
-                        {
-                            Style single => [single],
-                            IEnumerable<Style> many => many,
-                            null => [],
-                            _ => throw new InvalidOperationException(
-                                $"StyleProvider «{method.Name}» должен возвращать Style или IEnumerable<Style>.")
-                        };
-                        foreach (var style in styles)
-                        {
-                            if (string.IsNullOrWhiteSpace(style.StyleId?.Value))
-                            {
-                                throw new InvalidOperationException(
-                                    $"StyleProvider «{method.Name}» вернул стиль без StyleId.");
-                            }
-                            registry.StyleDefinitions[style.StyleId.Value!] = style;
-                        }
+                        throw new InvalidOperationException(
+                            "TextHandler объявлен в нестатическом классе без конструктора по умолчанию.");
                     }
-
-                    if (method.GetCustomAttribute<TextHandlerAttribute>() is not null)
-                    {
-                        var target = method.IsStatic ? null : instance;
-                        if (target is null && !method.IsStatic)
-                        {
-                            throw new InvalidOperationException(
-                                "TextHandler объявлен в нестатическом классе без конструктора по умолчанию.");
-                        }
-                        registry.TextHandlers.Add((run, ctx) =>
-                            (TextRun)(method.Invoke(target, [run, ctx])
-                                      ?? throw new InvalidOperationException("TextHandler вернул null.")));
-                    }
+                    registry.TextHandlers.Add((run, ctx) =>
+                        (TextRun)(method.Invoke(target, [run, ctx])
+                                  ?? throw new InvalidOperationException("TextHandler вернул null.")));
                 }
             }
         }
-
-
-        return registry;
     }
 
     private static IEnumerable<Type> GetConfigTypes(Assembly assembly)

@@ -1,14 +1,20 @@
+using System.Reflection;
+using Md2Docx.Configuration;
 using Md2Docx.Language;
 
 namespace Md2Docx.Evaluation;
 
 /// <summary>Вычисляет список выражений, наполняя документ и регистр директив.</summary>
-public sealed class Evaluator : IIncludeEvaluator
+public sealed class Evaluator : IIncludeEvaluator, IValueEvaluator, IAssemblyLoader
 {
     private readonly DirectiveRegistry _registry;
     private readonly BuilderContext _context;
     private readonly HashSet<string> _includeStack = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _includedFiles = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _loadedAssemblies = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Stack<MacroFrame> _macroFrames = new();
+    private bool _hasContent;
+    private bool _depthExceeded;
     private string _sourceName;
 
     public Evaluator(DirectiveRegistry registry, BuilderContext context, string? sourceName = null)
@@ -17,6 +23,11 @@ public sealed class Evaluator : IIncludeEvaluator
         _context = context;
         _sourceName = sourceName ?? "<memory>";
         context.IncludeEvaluator = this;
+        context.AssemblyLoader = this;
+        context.ValueEvaluator = this;
+
+        AddPreloadedAssembly(context.Config.SourceAssembly);
+        AddPreloadedAssembly(typeof(Evaluator).Assembly);
 
         // Корневой файл тоже считается уже включённым: это сохраняет ошибку на циклическом
         // INCLUDE и не даёт вставить корневой документ вторично через другую ветку.
@@ -35,10 +46,22 @@ public sealed class Evaluator : IIncludeEvaluator
             switch (expression)
             {
                 case DefineExpression definition:
+                    _hasContent = true;
                     _registry.Define(definition);
                     break;
                 case InvokeExpression invocation:
-                    EvaluateInvocation(invocation, null, 0);
+                    // @LOAD разрешён только до первого содержательного выражения.
+                    // Комментарии и пустые строки не создают выражений, поэтому не мешают.
+                    if (invocation.Name != "LOAD")
+                    {
+                        _hasContent = true;
+                    }
+
+                    var returned = EvaluateInvocation(invocation, null, 0);
+                    if (returned is not null)
+                    {
+                        RenderReturnValue(returned, invocation);
+                    }
                     break;
             }
         }
@@ -97,22 +120,101 @@ public sealed class Evaluator : IIncludeEvaluator
         }
     }
 
-    private void EvaluateInvocation(InvokeExpression expression, DataValue? substitutionRoot, int depth)
+    /// <summary>Загружает сборку из @LOAD и добавляет её директивы/стили в текущее вычисление.</summary>
+    public void LoadAssembly(string path)
+    {
+        if (_hasContent)
+        {
+            _context.Diagnostics.Warning(
+                "@LOAD допустим только в начале файла; вызов пропущен.",
+                _context.CurrentPosition,
+                _sourceName,
+                _context.CurrentLength,
+                "docsrc.load-not-at-start");
+            return;
+        }
+
+        var full = _context.ResolvePath(path);
+        if (!File.Exists(full))
+        {
+            _context.Diagnostics.Error(
+                $"Сборка для @LOAD не найдена: {full}",
+                _context.CurrentPosition,
+                _sourceName,
+                _context.CurrentLength,
+                "docsrc.load-not-found");
+            return;
+        }
+
+        if (!_loadedAssemblies.Add(full))
+        {
+            _context.Trace.Add($"{_sourceName}: @LOAD пропущен (сборка уже загружена): {full}");
+            return;
+        }
+
+        try
+        {
+            var assembly = Assembly.LoadFrom(full);
+            var delta = ConfigLoader.LoadAssembly(assembly, _context.Diagnostics);
+
+            _context.Config.MergeFrom(delta);
+            _registry.RegisterConfig(delta);
+
+            // Рендерер читает стили из Options; конфиг, загруженный после
+            // создания компилятора, нужно продублировать сюда.
+            foreach (var pair in delta.Styles)
+            {
+                _context.Options.Styles[pair.Key] = pair.Value;
+            }
+
+            foreach (var pair in delta.StyleDefinitions)
+            {
+                _context.Options.StyleDefinitions[pair.Key] = pair.Value;
+            }
+
+            _context.Trace.Add(
+                $"{_sourceName}: @LOAD {full} -> {delta.Directives.Count} directive(s), "
+                + $"{delta.Styles.Count} style(s)");
+        }
+        catch (Exception ex)
+        {
+            _loadedAssemblies.Remove(full);
+            _context.Diagnostics.Error(
+                $"@LOAD: не удалось загрузить сборку «{full}»: {ex.Message}",
+                _context.CurrentPosition,
+                _sourceName,
+                _context.CurrentLength,
+                "docsrc.load-error");
+        }
+    }
+
+    private void AddPreloadedAssembly(Assembly? assembly)
+    {
+        if (string.IsNullOrWhiteSpace(assembly?.Location))
+        {
+            return;
+        }
+
+        _loadedAssemblies.Add(Path.GetFullPath(assembly.Location));
+    }
+
+    private DataValue? EvaluateInvocation(InvokeExpression expression, DataValue? substitutionRoot, int depth)
     {
         if (depth > _context.Options.MaxEvaluationDepth)
         {
+            _depthExceeded = true;
             _context.Diagnostics.Error(
                 $"Превышена глубина вычисления директив ({_context.Options.MaxEvaluationDepth}).",
                 expression.Position,
                 _sourceName);
-            return;
+            return null;
         }
 
-        if (expression.Name == "JOINSTART")
+        _context.CurrentExpression = expression;
+
+        if (expression.Name == "RETURN")
         {
-            // Внутренний маркер парсера: следующий inline-текст начнёт новый абзац.
-            _context.ForceNextInlineParagraph = true;
-            return;
+            return HandleReturn(expression, substitutionRoot ?? expression.Argument);
         }
 
         var root = substitutionRoot ?? expression.Argument;
@@ -131,11 +233,10 @@ public sealed class Evaluator : IIncludeEvaluator
         if (expression.Name == "FOREACH")
         {
             EvaluateForEach(expression, argument, root, depth);
-            return;
+            return null;
         }
 
         var resolution = _registry.Resolve(expression.Name, argument);
-        _context.CurrentExpression = expression;
         _context.Trace.Add($"{_sourceName}({expression.Position}) {expression.Name} -> {resolution.Status}");
         switch (resolution.Status)
         {
@@ -146,7 +247,7 @@ public sealed class Evaluator : IIncludeEvaluator
                     _sourceName,
                     expression.Length,
                     "docsrc.unknown-directive");
-                return;
+                return null;
             case ResolveStatus.NoMatch:
                 _context.Diagnostics.Warning(
                     $"Аргументы директивы «{expression.Name}» не соответствуют ни одной сигнатуре; вызов пропущен.",
@@ -154,12 +255,11 @@ public sealed class Evaluator : IIncludeEvaluator
                     _sourceName,
                     expression.Length,
                     "docsrc.signature-mismatch");
-                return;
+                return null;
             case ResolveStatus.Resolved when resolution.Builtin is not null:
                 try
                 {
-                    var inlineStyle = InlineStyleResolver.Resolve(expression.InlineStyle, _context);
-                    resolution.Builtin.Handler(_context, argument, expression.Inline, inlineStyle);
+                    resolution.Builtin.Handler(_context, argument, false, null);
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
                 {
@@ -170,29 +270,252 @@ public sealed class Evaluator : IIncludeEvaluator
                         expression.Length,
                         "docsrc.directive-error");
                 }
-                return;
+                return null;
             case ResolveStatus.Resolved when resolution.User is not null:
-                try
-                {
-                    foreach (var bodyInvocation in resolution.User.Body)
-                    {
-                        // Если пользовательская директива вызвана внутри @JOIN, её тело
-                        // должно продолжить тот же абзац с тем же стилем.
-                        var inherited = bodyInvocation with
-                        {
-                            Inline = expression.Inline || bodyInvocation.Inline,
-                            InlineStyle = expression.InlineStyle ?? bodyInvocation.InlineStyle
-                        };
-                        EvaluateInvocation(inherited, argument, depth + 1);
-                    }
-                }
-                finally
-                {
-                    // Флаг JOINSTART не должен утечь в следующий вызов макроса.
-                    _context.ForceNextInlineParagraph = false;
-                }
-                return;
+                return EvaluateUserMacro(resolution.User, argument, expression, depth);
         }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Вычисляет директиву в режиме значения: без рендера, только результат.
+    /// Используется интерполяцией %{@ИМЯ}.
+    /// </summary>
+    public DataValue? EvaluateValue(InvokeExpression expression, int depth)
+    {
+        depth = Math.Max(depth, _context.ValueDepth);
+        if (depth > _context.Options.MaxEvaluationDepth)
+        {
+            _depthExceeded = true;
+            _context.Diagnostics.Error(
+                $"Превышена глубина вычисления директив ({_context.Options.MaxEvaluationDepth}).",
+                expression.Position,
+                _sourceName);
+            return null;
+        }
+
+        var previous = _context.CurrentExpression;
+        var previousDepth = _context.ValueDepth;
+        _context.CurrentExpression = expression;
+        _context.ValueDepth = depth + 1;
+        try
+        {
+            if (expression.Name == "RETURN")
+            {
+                var returnRoot = _macroFrames.Count > 0
+                    ? _macroFrames.Peek().Root ?? expression.Argument
+                    : expression.Argument;
+                return HandleReturn(expression, returnRoot);
+            }
+
+            var argument = expression.ArgumentResolved
+                ? expression.Argument
+                : Interpolator.Apply(
+                    expression.Argument,
+                    expression.Argument,
+                    _context.Diagnostics,
+                    expression.Position,
+                    _sourceName,
+                    expression.Length);
+
+            var resolution = _registry.Resolve(expression.Name, argument);
+            var valueRegistration = _registry.FindValue(expression.Name, argument);
+            _context.Trace.Add($"{_sourceName}({expression.Position}) {expression.Name} -> value:{resolution.Status}");
+
+            // Value-only директива может не иметь render-сигнатуры вообще:
+            // например, внешняя [DirectiveValue]-директива.
+            if (resolution.Status is ResolveStatus.Unknown or ResolveStatus.NoMatch
+                && valueRegistration is not null)
+            {
+                return InvokeValue(expression, argument, valueRegistration);
+            }
+
+            switch (resolution.Status)
+            {
+                case ResolveStatus.Unknown:
+                    _context.Diagnostics.Error(
+                        $"Неизвестная директива «{expression.Name}».",
+                        expression.Position,
+                        _sourceName,
+                        expression.Length,
+                        "docsrc.unknown-directive");
+                    return null;
+                case ResolveStatus.NoMatch:
+                    _context.Diagnostics.Warning(
+                        $"Аргументы директивы «{expression.Name}» не соответствуют ни одной сигнатуре; интерполяция оставлена как текст.",
+                        expression.Position,
+                        _sourceName,
+                        expression.Length,
+                        "docsrc.signature-mismatch");
+                    return null;
+                case ResolveStatus.Resolved when resolution.User is not null:
+                    {
+                        var userValue = EvaluateUserMacro(
+                            resolution.User,
+                            argument,
+                            expression,
+                            depth);
+                        if (userValue is null && !_depthExceeded)
+                        {
+                            _context.Diagnostics.Warning(
+                                $"Макрос «{expression.Name}» не вернул значение через @RETURN.",
+                                expression.Position,
+                                _sourceName,
+                                expression.Length,
+                                "docsrc.macro-no-return");
+                        }
+                        return userValue;
+                    }
+                case ResolveStatus.Resolved when resolution.Builtin is not null:
+                    {
+                        if (valueRegistration is null)
+                        {
+                            _context.Diagnostics.Warning(
+                                $"Директива «{expression.Name}» не возвращает значение и не может использоваться в интерполяции.",
+                                expression.Position,
+                                _sourceName,
+                                expression.Length,
+                                "docsrc.value-unavailable");
+                            return null;
+                        }
+
+                        return InvokeValue(expression, argument, valueRegistration);
+                    }
+            }
+
+            return null;
+        }
+        finally
+        {
+            _context.CurrentExpression = previous;
+            _context.ValueDepth = previousDepth;
+        }
+    }
+
+    private DataValue? InvokeValue(
+        InvokeExpression expression,
+        DataValue argument,
+        DirectiveValueRegistration registration)
+    {
+        try
+        {
+            return registration.Handler(_context, argument);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            _context.Diagnostics.Error(
+                $"Директива «{expression.Name}»: {ex.Message}",
+                expression.Position,
+                _sourceName,
+                expression.Length,
+                "docsrc.directive-error");
+            return null;
+        }
+    }
+
+    private DataValue? HandleReturn(InvokeExpression expression, DataValue root)
+    {
+        if (_macroFrames.Count == 0)
+        {
+            _context.Diagnostics.Warning(
+                "@RETURN допустим только внутри тела #-макроса.",
+                expression.Position,
+                _sourceName,
+                expression.Length,
+                "docsrc.return-outside-macro");
+            return null;
+        }
+
+        var value = ResolveReturnValue(expression, root);
+        var frame = _macroFrames.Peek();
+        frame.Value = value;
+        frame.HasValue = true;
+        return value;
+    }
+
+    /// <summary>
+    /// @RETURN"$.field" сохраняет тип значения; смешанные строки проходят обычную
+    /// текстовую подстановку.
+    /// </summary>
+    private DataValue ResolveReturnValue(InvokeExpression expression, DataValue root)
+    {
+        if (expression.Argument is StringValue { Value: var path }
+            && path.StartsWith('$')
+            && Interpolator.TryResolvePath(root, path, out var resolved))
+        {
+            return resolved is StringValue pathText
+                ? new StringValue(TextInterpolator.Expand(pathText.Value, _context))
+                : resolved;
+        }
+
+        var value = expression.ArgumentResolved
+            ? expression.Argument
+            : Interpolator.Apply(
+                expression.Argument,
+                root,
+                _context.Diagnostics,
+                expression.Position,
+                _sourceName,
+                expression.Length);
+
+        return value is StringValue text
+            ? new StringValue(TextInterpolator.Expand(text.Value, _context))
+            : value;
+    }
+
+    private DataValue? EvaluateUserMacro(
+        DefineExpression definition,
+        DataValue argument,
+        InvokeExpression expression,
+        int depth)
+    {
+        var frame = new MacroFrame { Root = argument };
+        _macroFrames.Push(frame);
+        try
+        {
+            foreach (var bodyInvocation in definition.Body)
+            {
+                if (frame.HasValue)
+                {
+                    break;
+                }
+
+                EvaluateInvocation(bodyInvocation, argument, depth + 1);
+            }
+        }
+        finally
+        {
+            _macroFrames.Pop();
+        }
+
+        return frame.HasValue ? frame.Value : null;
+    }
+
+    private void RenderReturnValue(DataValue value, InvokeExpression expression)
+    {
+        _context.CurrentExpression = expression;
+        var text = BuiltinActions.AsString(value).Replace("\r\n", "\n").Replace('\r', '\n');
+        if (text.Length == 0)
+        {
+            return;
+        }
+
+        foreach (var line in text.Split('\n'))
+        {
+            _context.Document.Add(new ParagraphBlock(
+                BuiltinActions.CreateRuns(_context, line, interpolate: false),
+                "body"));
+        }
+    }
+
+    private sealed class MacroFrame
+    {
+        public DataValue? Root { get; set; }
+
+        public DataValue? Value { get; set; }
+
+        public bool HasValue { get; set; }
     }
 
     /// <summary>
@@ -320,9 +643,7 @@ public sealed class Evaluator : IIncludeEvaluator
                 name,
                 mappedArgument,
                 expression.Position,
-                expression.Inline,
                 expression.Length,
-                expression.InlineStyle,
                 ArgumentResolved: true);
             EvaluateInvocation(invocation, null, depth + 1);
         }
@@ -364,27 +685,18 @@ public sealed class Evaluator : IIncludeEvaluator
                 return new StringValue(escapedHash[1..]);
 
             case StringValue { Value: var elementPath } when elementPath.StartsWith('#'):
+                // Точный путь (#, #.field, #[0]) возвращает исходный DataValue,
+                // а не его текстовое представление.
                 if (Interpolator.TryResolvePath(element, elementPath, '#', out var fromElement))
                 {
                     return fromElement;
                 }
-                _context.Diagnostics.Warning(
-                    $"FOREACH: не удалось разрешить «{elementPath}» в текущем элементе списка.",
-                    expression.Position,
-                    _sourceName,
-                    expression.Length,
-                    "docsrc.foreach-map-unresolved");
-                return new StringValue(string.Empty);
+                return new StringValue(ApplyMapString(elementPath, element, root, expression));
 
             case StringValue stringValue:
-                // "$" и остальные строки интерполируются относительно корня макроса.
-                return Interpolator.Apply(
-                    stringValue,
-                    root,
-                    _context.Diagnostics,
-                    expression.Position,
-                    _sourceName,
-                    expression.Length);
+                // В одной строке могут участвовать оба корня: "$" (ввод макроса)
+                // и "#" (текущий элемент), например "$.base/#".
+                return new StringValue(ApplyMapString(stringValue.Value, element, root, expression));
 
             case ArrayValue array:
                 return new ArrayValue([
@@ -404,5 +716,62 @@ public sealed class Evaluator : IIncludeEvaluator
             default:
                 return value;
         }
+    }
+
+    /// <summary>
+    /// Интерполирует строку map с двумя корнями: "$" — ввод макроса, "#" — текущий элемент.
+    /// "$$" и "##" дают литеральные маркеры. Неразрешённый путь оставляется в тексте и
+    /// сопровождается диагностикой.
+    /// </summary>
+    private string ApplyMapString(
+        string text,
+        DataValue element,
+        DataValue root,
+        InvokeExpression expression)
+    {
+        var sb = new System.Text.StringBuilder();
+        for (var i = 0; i < text.Length;)
+        {
+            var marker = text[i];
+            if (marker != '$' && marker != '#')
+            {
+                sb.Append(text[i++]);
+                continue;
+            }
+
+            if (i + 1 < text.Length && text[i + 1] == marker)
+            {
+                sb.Append(marker);
+                i += 2;
+                continue;
+            }
+
+            var valueRoot = marker == '$' ? root : element;
+            var code = marker == '$'
+                ? "docsrc.unresolved-substitution"
+                : "docsrc.foreach-map-unresolved";
+            var path = Interpolator.ReadPath(text, i, marker, out var nextIndex);
+
+            if (path is not null && Interpolator.TryResolvePath(valueRoot, path, marker, out var resolved))
+            {
+                sb.Append(resolved is StringValue s
+                    ? s.Value
+                    : DataValueJson.ToCompactJson(resolved));
+                i = nextIndex;
+                continue;
+            }
+
+            var unresolved = path ?? marker.ToString();
+            sb.Append(unresolved);
+            _context.Diagnostics.Warning(
+                $"FOREACH map: не удалось разрешить подстановку «{unresolved}».",
+                expression.Position,
+                _sourceName,
+                expression.Length,
+                code);
+            i = path is null ? i + 1 : nextIndex;
+        }
+
+        return sb.ToString();
     }
 }

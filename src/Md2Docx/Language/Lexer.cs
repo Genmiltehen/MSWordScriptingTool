@@ -3,7 +3,6 @@ namespace Md2Docx.Language;
 public enum TokenType
 {
     Text,
-    Whitespace,
     At,
     Hash,
     Identifier,
@@ -18,7 +17,7 @@ public sealed record Token(
     SourcePosition Position,
     DataValue? Data = null,
     int Length = 0,
-    // Соответствие символов Value смещениям в исходном тексте (для Text/Whitespace).
+    // Соответствие символов Value смещениям в исходном тексте.
     IReadOnlyList<int>? CharacterMap = null)
 {
     public int End => Position.Offset >= 0 && Length >= 0 ? Position.Offset + Length : Position.Offset;
@@ -27,9 +26,9 @@ public sealed record Token(
 }
 
 /// <summary>
-/// Токенизатор .docsrc. Обычные пробелы не попадают в токены, но whitespace-only
-/// зазор между двумя директивами сохраняется как TokenType.Whitespace.
-/// Комментарии // не попадают в токены.
+/// Токенизатор .docsrc. Пробелы внутри текста сохраняются, ведущие/ведомые
+/// обрезаются; комментарии // не попадают в токены. Отдельных whitespace-токенов нет:
+/// инлайнинг текста теперь задаётся интерполяцией %{...}.
 /// </summary>
 public sealed class Lexer(string source, DiagnosticBag diagnostics, string? sourceName = null)
 {
@@ -46,12 +45,53 @@ public sealed class Lexer(string source, DiagnosticBag diagnostics, string? sour
 
         while (_index < source.Length)
         {
+            // BOM в начале файла не должен превращаться в TEXT и мешать @LOAD в начале.
+            if (_index == 0 && Current == '\uFEFF')
+            {
+                Advance();
+                continue;
+            }
+
             if (char.IsWhiteSpace(Current))
             {
                 // Пробельные символы нужны внутри текстового блока;
                 // ведущие/ведомые убираются при записи текста в токен.
                 AppendText(text, map, ends, Current);
                 Advance();
+                continue;
+            }
+
+            if (InterpolationScanner.IsEscapedLiteralStart(source, _index)
+                && InterpolationScanner.TryFindEnd(source, _index + 1, out var escapedInterpolationEnd))
+            {
+                AppendTextSpan(text, map, ends, _index, escapedInterpolationEnd);
+                Advance(escapedInterpolationEnd - _index);
+                continue;
+            }
+
+            if (InterpolationScanner.IsStart(source, _index)
+                && InterpolationScanner.TryFindEnd(source, _index, out var interpolationEnd))
+            {
+                AppendTextSpan(text, map, ends, _index, interpolationEnd);
+                Advance(interpolationEnd - _index);
+                continue;
+            }
+
+            if (Current == '%'
+                && Peek(1) == '%'
+                && InterpolationScanner.IsShortcutStart(source, _index + 1)
+                && InterpolationScanner.TryFindShortcutEnd(source, _index + 1, out var escapedShortcutEnd))
+            {
+                AppendTextSpan(text, map, ends, _index, escapedShortcutEnd);
+                Advance(escapedShortcutEnd - _index);
+                continue;
+            }
+
+            if (InterpolationScanner.IsShortcutStart(source, _index)
+                && InterpolationScanner.TryFindShortcutEnd(source, _index, out var shortcutEnd))
+            {
+                AppendTextSpan(text, map, ends, _index, shortcutEnd);
+                Advance(shortcutEnd - _index);
                 continue;
             }
 
@@ -77,13 +117,7 @@ public sealed class Lexer(string source, DiagnosticBag diagnostics, string? sour
 
             if (Current == '@')
             {
-                FlushText(
-                    tokens,
-                    text,
-                    map,
-                    ends,
-                    followedByDirective: true,
-                    inlineDirectiveAhead: IsReferenceDirectiveAhead());
+                FlushText(tokens, text, map, ends);
                 tokens.Add(new Token(TokenType.At, "@", CurrentPosition(), Length: 1));
                 Advance();
                 ContinueIdentifier(tokens);
@@ -93,7 +127,7 @@ public sealed class Lexer(string source, DiagnosticBag diagnostics, string? sour
 
             if (Current == '#')
             {
-                FlushText(tokens, text, map, ends, followedByDirective: true);
+                FlushText(tokens, text, map, ends);
                 tokens.Add(new Token(TokenType.Hash, "#", CurrentPosition(), Length: 1));
                 Advance();
                 ContinueIdentifier(tokens);
@@ -105,7 +139,7 @@ public sealed class Lexer(string source, DiagnosticBag diagnostics, string? sour
             Advance();
         }
 
-        FlushText(tokens, text, map, ends, followedByDirective: false);
+        FlushText(tokens, text, map, ends);
         tokens.Add(new Token(TokenType.End, string.Empty, CurrentPosition()));
         return tokens;
     }
@@ -175,22 +209,26 @@ public sealed class Lexer(string source, DiagnosticBag diagnostics, string? sour
         ends.Add(_index + sourceLength);
     }
 
-    /// <summary>Сразу после @ идёт директива ссылки, которая всегда продолжает абзац.</summary>
-    private bool IsReferenceDirectiveAhead()
+    private void AppendTextSpan(
+        System.Text.StringBuilder text,
+        List<int> map,
+        List<int> ends,
+        int start,
+        int end)
     {
-        var start = _index + 1;
-        var end = start;
-        while (end < source.Length && IsIdentifierChar(source[end])) end++;
-        return end > start && DirectiveNames.AlwaysInline.Contains(source[start..end]);
+        for (var i = start; i < end; i++)
+        {
+            text.Append(source[i]);
+            map.Add(i);
+            ends.Add(i + 1);
+        }
     }
 
     private void FlushText(
         List<Token> tokens,
         System.Text.StringBuilder text,
         List<int> map,
-        List<int> ends,
-        bool followedByDirective,
-        bool inlineDirectiveAhead = false)
+        List<int> ends)
     {
         if (map.Count == 0)
         {
@@ -209,47 +247,11 @@ public sealed class Lexer(string source, DiagnosticBag diagnostics, string? sour
         while (leading < raw.Length && char.IsWhiteSpace(raw[leading])) leading++;
         var trailingStart = raw.Length;
         while (trailingStart > leading && char.IsWhiteSpace(raw[trailingStart - 1])) trailingStart--;
-        var value = raw[leading..trailingStart];
 
-        var previousIsDirective = tokens.Count > 0 && tokens[^1].Type == TokenType.Json;
-        var previousIsInlineDirective = tokens.Count > 1
-                                        && tokens[^1].Type == TokenType.Json
-                                        && tokens[^2].Type == TokenType.Identifier
-                                        && DirectiveNames.AlwaysInline.Contains(tokens[^2].Value);
-
-        if (value.Length > 0)
+        if (trailingStart > leading)
         {
-            // `@H3"..." Текст` — пробел после директивы должен дойти до парсера.
-            // Для @*_ID сохраняем и перевод строки: он станет <w:br/> внутри абзаца.
-            // Ведущий/ведомый whitespace обычного текста без директивы перед ним
-            // по-прежнему отбрасывается.
-            if (leading > 0
-                && ((previousIsDirective && !ContainsNewline(raw[..leading]))
-                    || previousIsInlineDirective))
-            {
-                tokens.Add(MakeToken(TokenType.Whitespace, raw[..leading], offsets, sourceEnds, 0, leading));
-            }
-
+            var value = raw[leading..trailingStart];
             tokens.Add(MakeToken(TokenType.Text, value, offsets, sourceEnds, leading, trailingStart));
-
-            if (trailingStart < raw.Length
-                && ((previousIsDirective && !ContainsNewline(raw[trailingStart..]))
-                    || inlineDirectiveAhead))
-            {
-                tokens.Add(MakeToken(TokenType.Whitespace, raw[trailingStart..], offsets, sourceEnds, trailingStart, raw.Length));
-            }
-            return;
-        }
-
-        // Ведущий/ведомый whitespace обычного текста по-прежнему отбрасывается.
-        // Но чистый зазор между двумя директивами должен дойти до выражения,
-        // иначе соседние директивы «слипаются» без пробелов и переносов.
-        if (raw.Length > 0
-            && followedByDirective
-            && tokens.Count > 0
-            && tokens[^1].Type is not TokenType.End)
-        {
-            tokens.Add(MakeToken(TokenType.Whitespace, raw, offsets, sourceEnds, 0, raw.Length));
         }
     }
 
@@ -259,9 +261,6 @@ public sealed class Lexer(string source, DiagnosticBag diagnostics, string? sour
         var end = sourceEnds[to - 1];
         return new Token(type, value, PositionAt(start), null, end - start, offsets[from..to]);
     }
-
-    private static bool ContainsNewline(string text) =>
-        text.Contains('\n') || text.Contains('\r');
 
     private void ContinueIdentifier(List<Token> tokens)
     {
@@ -306,12 +305,15 @@ public sealed class Lexer(string source, DiagnosticBag diagnostics, string? sour
 
         if (!JsonParser.TryMeasure(source, _index, out var length))
         {
+            var unclosedInterpolation = JsonParser.HasUnclosedInterpolation(source, _index);
             diagnostics.Error(
-                "Незакрытое JSON-выражение.",
+                unclosedInterpolation
+                    ? "Незакрытое интерполяционное выражение %{...}."
+                    : "Незакрытое JSON-выражение.",
                 position,
                 sourceName,
                 1,
-                "docsrc.unclosed-json");
+                unclosedInterpolation ? "docsrc.interpolation-unclosed" : "docsrc.unclosed-json");
             return;
         }
 

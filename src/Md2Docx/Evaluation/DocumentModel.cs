@@ -78,13 +78,37 @@ public abstract record DocumentBlock;
 
 public sealed record ParagraphBlock(List<TextRun> Runs, string? StyleKey = null) : DocumentBlock;
 
-public sealed record ListBlock(List<string> Items, string Prefix, string? StyleKey = null) : DocumentBlock;
+/// <summary>Пункт списка с уровнем вложенности (0 — корневой).</summary>
+public sealed record ListItem(string Text, int Level);
+
+public sealed record ListBlock(
+    List<ListItem> Items,
+    string Prefix,
+    string? Caption = null,
+    string? StyleKey = null) : DocumentBlock;
 
 public sealed record CodeBlock(string Text, string? StyleKey = null) : DocumentBlock;
 
 public sealed record ImageBlock(string Path) : DocumentBlock;
 
+/// <summary>Замена текста внутри включаемого DOCX.</summary>
+public sealed record TextReplacement(string Old, string New);
+
+/// <summary>Готовый DOCX, содержимое которого вставляется в документ как есть.</summary>
+public sealed record IncludedDocumentBlock(
+    string Path,
+    IReadOnlyList<TextReplacement> Replacements) : DocumentBlock;
+
 public sealed record PageBreakBlock : DocumentBlock;
+
+/// <summary>Разрыв раздела со следующей страницы.</summary>
+public sealed record SectionBreakBlock : DocumentBlock;
+
+/// <summary>Заголовок «СОДЕРЖАНИЕ» и поле TOC для обновления в Word.</summary>
+public sealed record TableOfContentsBlock(string Title) : DocumentBlock;
+
+/// <summary>Нумерация страниц в нижнем колонтитуле.</summary>
+public sealed record PageNumberingBlock(int? StartPage = null, int? FirstPage = null) : DocumentBlock;
 
 /// <summary>Горизонтальное выравнивание текста в ячейке таблицы.</summary>
 public enum TableCellAlignment
@@ -148,29 +172,4 @@ public sealed class DocumentModel
     public List<DocumentBlock> Blocks { get; } = [];
 
     public void Add(DocumentBlock block) => Blocks.Add(block);
-
-    /// <summary>Добавляет runs в конец текущего абзаца без явного стиля.</summary>
-    public void AppendInline(IEnumerable<TextRun> runs) => AppendInline(runs, null);
-
-    /// <summary>
-    /// Добавляет runs в конец текущего непустого абзаца с тем же стилем, слипая одинаковые run'ы.
-    /// Если последний блок другого стиля, создаётся новый абзац.
-    /// </summary>
-    public void AppendInline(IEnumerable<TextRun> runs, string? styleKey)
-    {
-        var items = runs.ToList();
-        if (items.Count == 0) return;
-
-        if (Blocks.Count > 0
-            && Blocks[^1] is ParagraphBlock { Runs.Count: > 0 } paragraph
-            && string.Equals(paragraph.StyleKey, styleKey, StringComparison.OrdinalIgnoreCase))
-        {
-            var merged = BuiltinActions.CoalesceRuns([.. paragraph.Runs, .. items]);
-            paragraph.Runs.Clear();
-            paragraph.Runs.AddRange(merged);
-            return;
-        }
-
-        Blocks.Add(new ParagraphBlock(BuiltinActions.CoalesceRuns(items), styleKey));
-    }
 }

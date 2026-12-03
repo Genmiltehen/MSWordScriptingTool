@@ -15,8 +15,20 @@ public static class BuiltinActions
     /// Создаёт run'ы: сначала выделяются стилистические скобки, затем каждый фрагмент
     /// делится на русский и нерусский блоки. Маркер стиля складывается с языковым курсивом.
     /// </summary>
-    public static List<TextRun> CreateRuns(BuilderContext context, string text, bool bold = false, bool italic = false)
+    public static List<TextRun> CreateRuns(
+        BuilderContext context,
+        string text,
+        bool bold = false,
+        bool italic = false,
+        bool interpolate = true)
     {
+        // Интерполяция всегда раньше &маркеров: &B[до %{@DIR} после] должен
+        // разбираться уже с подставленным значением.
+        if (interpolate)
+        {
+            text = TextInterpolator.Expand(text, context);
+        }
+
         var baseStyle = TextStyle.None;
         if (bold) baseStyle |= TextStyle.Bold;
         if (italic) baseStyle |= TextStyle.Italic;

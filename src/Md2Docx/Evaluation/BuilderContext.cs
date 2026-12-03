@@ -8,6 +8,18 @@ public interface IIncludeEvaluator
     void EvaluateFile(string path);
 }
 
+/// <summary>Загрузка пользовательской сборки, указанной директивой @LOAD.</summary>
+public interface IAssemblyLoader
+{
+    void LoadAssembly(string path);
+}
+
+/// <summary>Вычисление директивы в режиме значения, без добавления блоков в документ.</summary>
+public interface IValueEvaluator
+{
+    DataValue? EvaluateValue(InvokeExpression expression, int depth);
+}
+
 /// <summary>Именованная ссылка, созданная NEW_ID.</summary>
 public sealed record ReferenceId(string Type, string Value);
 
@@ -45,6 +57,13 @@ public sealed class BuilderContext
 
     public IIncludeEvaluator? IncludeEvaluator { get; set; }
 
+    public IAssemblyLoader? AssemblyLoader { get; set; }
+
+    public IValueEvaluator? ValueEvaluator { get; set; }
+
+    /// <summary>Текущая глубина вычисления значений при интерполяции.</summary>
+    public int ValueDepth { get; set; }
+
     /// <summary>
     /// Дополнительный источник текста файлов. LSP подставляет сюда содержимое
     /// открытых документов, чтобы INCLUDE/CODE видели не сохранённый на диске,
@@ -58,12 +77,6 @@ public sealed class BuilderContext
 
     /// <summary>Выражение, которое сейчас вычисляется. Используется для точных позиций диагностик.</summary>
     public Expression? CurrentExpression { get; set; }
-
-    /// <summary>
-    /// Внутренний флаг @JOIN: следующий inline-текст должен начать новый абзац.
-    /// Сбрасывается после первого же inline-вызова или после тела макроса.
-    /// </summary>
-    public bool ForceNextInlineParagraph { get; set; }
 
     public SourcePosition CurrentPosition => CurrentExpression?.Position ?? SourcePosition.Start;
 
@@ -124,12 +137,18 @@ public sealed class BuilderContext
         _ => $"{ChapterNumber}.{SectionNumber}.{SubsectionNumber}"
     };
 
-    /// <summary>Следующий идентификатор для типа без изменения счётчика (PEEK_ID).</summary>
-    public string PeekReferenceId(string type) => FormatReferenceId(type, NextReferenceNumber(type));
+    /// <summary>
+    /// Идентификатор для типа без изменения счётчика (PEEK_ID).
+    /// skip — сколько объектов пропустить после следующего: 0 даёт следующий id,
+    /// 1 — id объекта после него и т.д.
+    /// </summary>
+    public string PeekReferenceId(string type, int skip = 0) =>
+        FormatReferenceId(type, NextReferenceNumber(type) + Math.Max(0, skip));
 
     /// <summary>
-    /// Увеличивает счётчик типа, возвращает «глава.номер» и, если задано имя,
-    /// регистрирует ссылку для последующего REF_ID.
+    /// Увеличивает счётчик типа, возвращает «номер» (без глав) или «глава.номер»
+    /// (если документ разбит на главы) и, если задано имя, регистрирует ссылку
+    /// для последующего REF_ID.
     /// </summary>
     public string NewReferenceId(string type, string? name)
     {
@@ -182,7 +201,8 @@ public sealed class BuilderContext
     private int NextReferenceNumber(string type) =>
         _referenceCounters.TryGetValue(type, out var number) ? number + 1 : 1;
 
-    private string FormatReferenceId(string type, int number) => $"{GetHeadingNumber(1)}.{number}";
+    private string FormatReferenceId(string type, int number) =>
+        ChapterNumber == 0 ? $"{number}" : $"{ChapterNumber}.{number}";
 
     public IDisposable UseSourceDirectory(string directory)
     {
@@ -225,6 +245,15 @@ public sealed class BuilderContext
             throw new InvalidOperationException("Вычисление INCLUDE недоступно в текущем контексте.");
         }
         IncludeEvaluator.EvaluateFile(path);
+    }
+
+    public void LoadAssembly(string path)
+    {
+        if (AssemblyLoader is null)
+        {
+            throw new InvalidOperationException("Загрузка сборок недоступна в текущем контексте.");
+        }
+        AssemblyLoader.LoadAssembly(path);
     }
 
     private sealed class Scope(Action onDispose) : IDisposable

@@ -11,6 +11,18 @@ public sealed class DirectiveAttribute(string name, string? signature = null) : 
     public string? Signature { get; } = signature;
 }
 
+/// <summary>
+/// Метод-значение директивы: возвращает DataValue без добавления блоков в документ.
+/// Используется интерполяцией %{@ИМЯ}.
+/// </summary>
+[AttributeUsage(AttributeTargets.Method, AllowMultiple = false)]
+public sealed class DirectiveValueAttribute(string name, string? signature = null) : Attribute
+{
+    public string Name { get; } = name;
+
+    public string? Signature { get; } = signature;
+}
+
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Property | AttributeTargets.Field, AllowMultiple = true)]
 public sealed class StyleMappingAttribute(string key, string style) : Attribute
 {

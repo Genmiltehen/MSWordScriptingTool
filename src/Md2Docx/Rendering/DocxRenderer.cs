@@ -1,3 +1,4 @@
+using System.Text;
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Validation;
@@ -45,16 +46,45 @@ public static class DocxRenderer
             stylesPart.Styles.Append((Style)style.CloneNode(true));
         }
 
-        var engine = new Engine(part, options, diagnostics);
-        foreach (var block in model.Blocks)
+        var tocEntries = BuildTocEntries(model.Blocks);
+        var engine = new Engine(part, options, diagnostics, tocEntries);
+        for (var i = 0; i < model.Blocks.Count; i++)
         {
-            engine.Write(block);
+            engine.Write(model.Blocks[i], i == model.Blocks.Count - 1);
         }
 
         var body = part.Document.Body!;
+        var sectionProperties = engine.FinalSectionProperties ?? CreateDefaultSectionProperties();
+        if (engine.PageNumbersEnabled)
+        {
+            engine.AttachPageNumbers(sectionProperties, engine.PageNumberStart);
+            if (engine.PageNumberFirst is { } firstPage)
+            {
+                var firstSection = body.Descendants<SectionProperties>().FirstOrDefault();
+                if (firstSection is not null)
+                {
+                    engine.SetPageNumberStart(firstSection, firstPage);
+                }
+            }
+        }
 
-        // Поля макета: слева 3 см, справа 1 см, сверху и снизу по 2 см (1 см = 567 twips).
-        body.Append(new SectionProperties(
+        body.Append(sectionProperties);
+        if (engine.NeedsFieldUpdate)
+        {
+            var settingsPart = part.DocumentSettingsPart ?? part.AddNewPart<DocumentSettingsPart>();
+            settingsPart.Settings ??= new Settings();
+            if (settingsPart.Settings.GetFirstChild<UpdateFieldsOnOpen>() is null)
+            {
+                settingsPart.Settings.Append(new UpdateFieldsOnOpen { Val = true });
+            }
+        }
+
+        document.Save();
+        WarnValidation(document, diagnostics);
+    }
+
+    private static SectionProperties CreateDefaultSectionProperties() =>
+        new(
             new PageSize { Width = PageWidthTwips, Height = 16838 },
             new PageMargin
             {
@@ -65,11 +95,7 @@ public static class DocxRenderer
                 Header = 720,
                 Footer = 720,
                 Gutter = 0
-            }));
-
-        document.Save();
-        WarnValidation(document, diagnostics);
-    }
+            });
 
     private static void WarnValidation(WordprocessingDocument document, DiagnosticBag diagnostics)
     {
@@ -83,21 +109,74 @@ public static class DocxRenderer
         }
     }
 
+    private sealed record TocEntry(string Text, int Level, string Bookmark, ParagraphBlock Block);
+
+    private static List<TocEntry> BuildTocEntries(IReadOnlyList<DocumentBlock> blocks)
+    {
+        var entries = new List<TocEntry>();
+        var number = 0;
+
+        foreach (var block in blocks)
+        {
+            if (block is not ParagraphBlock paragraph) continue;
+
+            var level = paragraph.StyleKey switch
+            {
+                "heading1" => 1,
+                "heading2" => 2,
+                "specialHeading" => 1,
+                _ => 0
+            };
+            if (level == 0) continue;
+
+            var text = string.Concat(paragraph.Runs.Select(run => run.Text)).Trim();
+            if (text.Length == 0) continue;
+
+            entries.Add(new TocEntry(text, level, $"_DocToc{++number}", paragraph));
+        }
+
+        return entries;
+    }
+
     private sealed class Engine
     {
         private readonly MainDocumentPart _part;
         private readonly ConversionOptions _options;
         private readonly DiagnosticBag _diagnostics;
+        private readonly IReadOnlyList<TocEntry> _tocEntries;
+        private readonly Dictionary<ParagraphBlock, string> _headingBookmarks =
+            new(ReferenceEqualityComparer.Instance);
         private uint _nextDrawingId = 1;
+        private int _nextBookmarkId = 1;
+        private int _includedDocumentCounter;
 
-        public Engine(MainDocumentPart part, ConversionOptions options, DiagnosticBag diagnostics)
+        public Engine(
+            MainDocumentPart part,
+            ConversionOptions options,
+            DiagnosticBag diagnostics,
+            IReadOnlyList<TocEntry> tocEntries)
         {
             _part = part;
             _options = options;
             _diagnostics = diagnostics;
+            _tocEntries = tocEntries;
+            foreach (var entry in tocEntries)
+            {
+                _headingBookmarks[entry.Block] = entry.Bookmark;
+            }
         }
 
-        public void Write(DocumentBlock block)
+        public SectionProperties? FinalSectionProperties { get; private set; }
+
+        public bool PageNumbersEnabled { get; private set; }
+
+        public int? PageNumberStart { get; private set; }
+
+        public int? PageNumberFirst { get; private set; }
+
+        public bool NeedsFieldUpdate { get; private set; }
+
+        public void Write(DocumentBlock block, bool isLastBlock)
         {
             switch (block)
             {
@@ -116,28 +195,905 @@ public static class DocxRenderer
                 case PageBreakBlock:
                     WritePageBreak();
                     break;
+                case SectionBreakBlock:
+                    WriteSectionBreak();
+                    break;
                 case TableBlock table:
                     WriteTable(table);
+                    break;
+                case IncludedDocumentBlock included:
+                    WriteIncludedDocument(included, isLastBlock);
+                    break;
+                case TableOfContentsBlock toc:
+                    WriteTableOfContents(toc);
+                    break;
+                case PageNumberingBlock pageNumbering:
+                    PageNumbersEnabled = true;
+                    if (pageNumbering.StartPage is { } startPage)
+                    {
+                        PageNumberStart = startPage;
+                    }
+                    if (pageNumbering.FirstPage is { } firstPage)
+                    {
+                        PageNumberFirst = firstPage;
+                    }
                     break;
             }
         }
 
+        private void WriteTableOfContents(TableOfContentsBlock block)
+        {
+            var body = _part.Document!.Body!;
+
+            var heading = NewParagraph("tocHeading");
+            heading.Append(new Run(new Text(block.Title) { Space = SpaceProcessingModeValues.Preserve }));
+            body.Append(heading);
+
+            // Пустая строка между заголовком и самим оглавлением.
+            body.Append(new Paragraph());
+
+            if (_tocEntries.Count == 0)
+            {
+                var empty = NewParagraph("toc1");
+                AppendTocBegin(empty);
+                empty.Append(new Run(new Text("Оглавление пусто.")
+                {
+                    Space = SpaceProcessingModeValues.Preserve
+                }));
+                empty.Append(new Run(new FieldChar { FieldCharType = FieldCharValues.End }));
+                body.Append(empty);
+                NeedsFieldUpdate = true;
+                return;
+            }
+
+            for (var i = 0; i < _tocEntries.Count; i++)
+            {
+                var entry = _tocEntries[i];
+                var paragraph = NewParagraph(entry.Level == 1 ? "toc1" : "toc2");
+
+                if (i == 0)
+                {
+                    AppendTocBegin(paragraph);
+                }
+
+                paragraph.Append(new Run(new Text(entry.Text) { Space = SpaceProcessingModeValues.Preserve }));
+                paragraph.Append(new Run(new TabChar()));
+                paragraph.Append(new Run(new FieldChar
+                {
+                    FieldCharType = FieldCharValues.Begin,
+                    Dirty = true
+                }));
+                paragraph.Append(new Run(new FieldCode($" PAGEREF {entry.Bookmark} \\h ")
+                {
+                    Space = SpaceProcessingModeValues.Preserve
+                }));
+                paragraph.Append(new Run(new FieldChar { FieldCharType = FieldCharValues.Separate }));
+                paragraph.Append(new Run(new FieldChar { FieldCharType = FieldCharValues.End }));
+
+                if (i == _tocEntries.Count - 1)
+                {
+                    paragraph.Append(new Run(new FieldChar { FieldCharType = FieldCharValues.End }));
+                }
+
+                body.Append(paragraph);
+            }
+
+            NeedsFieldUpdate = true;
+        }
+
+        private static void AppendTocBegin(Paragraph paragraph)
+        {
+            paragraph.Append(new Run(new FieldChar
+            {
+                FieldCharType = FieldCharValues.Begin,
+                Dirty = true
+            }));
+            paragraph.Append(new Run(new FieldCode(
+                " TOC \\f \\t \"О. Глава;1;О. Подглава;2;О. Особое;1\" ")
+            {
+                Space = SpaceProcessingModeValues.Preserve
+            }));
+            paragraph.Append(new Run(new FieldChar { FieldCharType = FieldCharValues.Separate }));
+        }
+
+        public void AttachPageNumbers(SectionProperties section, int? startPage)
+        {
+            foreach (var reference in section.Elements<FooterReference>()
+                         .Where(item => item.Type?.Value == HeaderFooterValues.Default)
+                         .ToList())
+            {
+                reference.Remove();
+            }
+
+            if (startPage is { } start)
+            {
+                SetPageNumberStart(section, start);
+            }
+
+            var paragraph = NewParagraph("footer");
+            paragraph.GetFirstChild<ParagraphProperties>()?.Append(
+                new Justification { Val = JustificationValues.Right });
+
+            paragraph.Append(new Run(new FieldChar
+            {
+                FieldCharType = FieldCharValues.Begin,
+                Dirty = true
+            }));
+            paragraph.Append(new Run(new FieldCode(" PAGE \\* MERGEFORMAT ")
+            {
+                Space = SpaceProcessingModeValues.Preserve
+            }));
+            paragraph.Append(new Run(new FieldChar { FieldCharType = FieldCharValues.Separate }));
+            paragraph.Append(new Run(new FieldChar { FieldCharType = FieldCharValues.End }));
+
+            var footerPart = _part.AddNewPart<FooterPart>();
+            footerPart.Footer = new Footer(paragraph);
+            var footerReference = new FooterReference
+            {
+                Type = HeaderFooterValues.Default,
+                Id = _part.GetIdOfPart(footerPart)
+            };
+
+            var lastHeader = section.Elements<HeaderReference>().LastOrDefault();
+            if (lastHeader is not null)
+            {
+                section.InsertAfter(footerReference, lastHeader);
+            }
+            else
+            {
+                section.PrependChild(footerReference);
+            }
+
+            NeedsFieldUpdate = true;
+        }
+
+        public void SetPageNumberStart(SectionProperties section, int start)
+        {
+            section.Elements<PageNumberType>().FirstOrDefault()?.Remove();
+            var pageNumber = new PageNumberType { Start = start };
+            var columns = section.GetFirstChild<Columns>();
+            var docGrid = section.GetFirstChild<DocGrid>();
+            if (columns is not null)
+            {
+                section.InsertBefore(pageNumber, columns);
+            }
+            else if (docGrid is not null)
+            {
+                section.InsertBefore(pageNumber, docGrid);
+            }
+            else
+            {
+                section.Append(pageNumber);
+            }
+        }
+
+        private void WriteIncludedDocument(IncludedDocumentBlock block, bool isLastBlock)
+        {
+            try
+            {
+                using var source = WordprocessingDocument.Open(block.Path, false);
+                var sourceMain = source.MainDocumentPart;
+                var sourceBody = sourceMain?.Document?.Body;
+                if (sourceMain is null || sourceBody is null)
+                {
+                    _diagnostics.Warning(
+                        $"INCLUDE_DOC: не удалось прочитать body из «{block.Path}».",
+                        SourcePosition.Start,
+                        null,
+                        0,
+                        "docsrc.include-doc-invalid");
+                    return;
+                }
+
+                if (sourceBody.Descendants<NumberingProperties>().Any())
+                {
+                    _diagnostics.Warning(
+                        "INCLUDE_DOC: нумерация из включаемого DOCX не переносится.",
+                        SourcePosition.Start,
+                        null,
+                        0,
+                        "docsrc.include-doc-numbering");
+                }
+
+                if (sourceMain.Parts.Any(pair => pair.OpenXmlPart is HeaderPart or FooterPart))
+                {
+                    _diagnostics.Warning(
+                        "INCLUDE_DOC: колонтитулы включаемого DOCX не переносятся.",
+                        SourcePosition.Start,
+                        null,
+                        0,
+                        "docsrc.include-doc-header-footer");
+                }
+
+                if (sourceMain.FootnotesPart is not null
+                    || sourceMain.EndnotesPart is not null
+                    || sourceMain.WordprocessingCommentsPart is not null)
+                {
+                    _diagnostics.Warning(
+                        "INCLUDE_DOC: сноски, концевые сноски и комментарии включаемого DOCX не переносятся.",
+                        SourcePosition.Start,
+                        null,
+                        0,
+                        "docsrc.include-doc-notes");
+                }
+
+                var styles = CloneIncludedStyles(sourceMain);
+                var clones = sourceBody.ChildElements
+                    .Where(child => child is not SectionProperties)
+                    .Select(child => (OpenXmlElement)child.CloneNode(true))
+                    .ToList();
+
+                var relationships = new Dictionary<string, string>(StringComparer.Ordinal);
+                foreach (var clone in clones)
+                {
+                    ApplyIncludedStyles(clone, styles);
+                    CopyIncludedRelationships(sourceMain, clone, relationships);
+                    ApplyIncludedReplacements(clone, block.Replacements);
+                    foreach (var section in clone.Descendants<SectionProperties>())
+                    {
+                        StripHeaderFooterReferences(section);
+                    }
+                }
+
+                RemapIncludedIds(clones);
+
+                var sourceSection = sourceBody.Elements<SectionProperties>().LastOrDefault();
+
+                // Если документ уже заканчивается section break, его финальная
+                // sectPr описывает только пустой хвост. Не добавляем второй break
+                // и убираем пустые абзацы после последнего разрыва.
+                var lastSectionBreak = clones.FindLastIndex(
+                    element => element is Paragraph paragraph
+                               && paragraph.ParagraphProperties?.SectionProperties is not null);
+                var skipTrailingSection = false;
+                if (lastSectionBreak >= 0
+                    && !clones.Skip(lastSectionBreak + 1).Any(IsMeaningfulContent))
+                {
+                    clones.RemoveRange(
+                        lastSectionBreak + 1,
+                        clones.Count - lastSectionBreak - 1);
+                    skipTrailingSection = true;
+                }
+
+                if (skipTrailingSection && isLastBlock)
+                {
+                    var breakParagraph = (Paragraph)clones[lastSectionBreak];
+                    if (breakParagraph.ParagraphProperties?.SectionProperties is { } breakSection)
+                    {
+                        var sectionClone = (SectionProperties)breakSection.CloneNode(true);
+                        StripHeaderFooterReferences(sectionClone);
+                        breakSection.Remove();
+                        FinalSectionProperties = sectionClone;
+                        skipTrailingSection = false;
+                    }
+                }
+
+                var body = _part.Document!.Body!;
+                foreach (var clone in clones)
+                {
+                    body.Append(clone);
+                }
+
+                if (sourceSection is null || skipTrailingSection)
+                {
+                    return;
+                }
+
+                var trailingSection = (SectionProperties)sourceSection.CloneNode(true);
+                StripHeaderFooterReferences(trailingSection);
+
+                if (isLastBlock)
+                {
+                    FinalSectionProperties = trailingSection;
+                }
+                else
+                {
+                    // sectPr внутри pPr завершает секцию включённого документа,
+                    // не растягивая его поля на последующий текст.
+                    body.Append(new Paragraph(new ParagraphProperties(trailingSection)));
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OpenXmlPackageException)
+            {
+                _diagnostics.Warning(
+                    $"INCLUDE_DOC: не удалось включить «{block.Path}»: {ex.Message}",
+                    SourcePosition.Start,
+                    null,
+                    0,
+                    "docsrc.include-doc-invalid");
+            }
+        }
+
+        private IncludedStyles CloneIncludedStyles(MainDocumentPart sourceMain)
+        {
+            var sourceStyles = sourceMain.StyleDefinitionsPart?.Styles;
+            if (sourceStyles is null)
+            {
+                return new IncludedStyles(
+                    new Dictionary<string, string>(StringComparer.Ordinal),
+                    null,
+                    null,
+                    null);
+            }
+
+            var stylesPart = _part.StyleDefinitionsPart ?? _part.AddNewPart<StyleDefinitionsPart>();
+            stylesPart.Styles ??= new Styles();
+            var targetStyles = stylesPart.Styles;
+
+            var existingIds = targetStyles.Elements<Style>()
+                .Select(style => style.StyleId?.Value)
+                .Where(id => !string.IsNullOrEmpty(id))
+                .Select(id => id!)
+                .ToHashSet(StringComparer.Ordinal);
+            var existingNames = targetStyles.Elements<Style>()
+                .Select(style => style.StyleName?.Val?.Value)
+                .Where(name => !string.IsNullOrEmpty(name))
+                .Select(name => name!)
+                .ToHashSet(StringComparer.Ordinal);
+
+            var prefix = $"inc{++_includedDocumentCounter}_";
+            while (existingIds.Any(id => id.StartsWith(prefix, StringComparison.Ordinal))
+                   || existingNames.Any(name => name.StartsWith(prefix, StringComparison.Ordinal)))
+            {
+                prefix = $"inc{++_includedDocumentCounter}_";
+            }
+
+            var sourceList = sourceStyles.Elements<Style>().ToList();
+            var map = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var style in sourceList)
+            {
+                var oldId = style.StyleId?.Value;
+                if (!string.IsNullOrEmpty(oldId))
+                {
+                    map[oldId] = prefix + oldId;
+                }
+            }
+
+            var defaultParagraph = FindDefaultStyle(sourceList, StyleValues.Paragraph, map);
+            var defaultCharacter = FindDefaultStyle(sourceList, StyleValues.Character, map);
+            var defaultTable = FindDefaultStyle(sourceList, StyleValues.Table, map);
+            var sourceDefaultSpacing = sourceStyles.DocDefaults?
+                .ParagraphPropertiesDefault?
+                .ParagraphPropertiesBaseStyle?
+                .SpacingBetweenLines;
+
+            foreach (var style in sourceList)
+            {
+                var oldId = style.StyleId?.Value;
+                if (string.IsNullOrEmpty(oldId)) continue;
+
+                var clone = (Style)style.CloneNode(true);
+                clone.StyleId = map[oldId];
+
+                // Имена стилей тоже должны быть уникальными: иначе Word видит
+                // два «О. Глава» / «Normal» / «heading 1» и может схлопнуть
+                // host-стиль Heading1 с включённым incN_a.
+                if (clone.StyleName?.Val?.Value is { Length: > 0 } styleName)
+                {
+                    clone.StyleName.Val = prefix + styleName;
+                }
+
+                // В документе может быть только один стиль по умолчанию каждого типа;
+                // включённые стили применяются явно через pStyle/rStyle/tblStyle.
+                clone.Default = null;
+                RemapStyleReferences(clone, map);
+
+                if (style.Type?.Value == StyleValues.Paragraph
+                    && clone.BasedOn is null
+                    && clone.StyleParagraphProperties?.SpacingBetweenLines is null)
+                {
+                    EnsureParagraphSpacing(clone, sourceDefaultSpacing);
+                }
+
+                targetStyles.Append(clone);
+            }
+
+            return new IncludedStyles(map, defaultParagraph, defaultCharacter, defaultTable);
+        }
+
+        private static string? FindDefaultStyle(
+            IReadOnlyList<Style> styles,
+            StyleValues type,
+            IReadOnlyDictionary<string, string> map)
+        {
+            var oldId = styles
+                .FirstOrDefault(style => style.Type?.Value == type && style.Default?.Value == true)
+                ?.StyleId?.Value;
+
+            return oldId is not null && map.TryGetValue(oldId, out var mapped) ? mapped : null;
+        }
+
+        private static void RemapStyleReferences(Style style, IReadOnlyDictionary<string, string> map)
+        {
+            if (style.BasedOn?.Val?.Value is { } basedOn && map.TryGetValue(basedOn, out var newBasedOn))
+            {
+                style.BasedOn.Val = newBasedOn;
+            }
+
+            if (style.NextParagraphStyle?.Val?.Value is { } next && map.TryGetValue(next, out var newNext))
+            {
+                style.NextParagraphStyle.Val = newNext;
+            }
+
+            if (style.LinkedStyle?.Val?.Value is { } link && map.TryGetValue(link, out var newLink))
+            {
+                style.LinkedStyle.Val = newLink;
+            }
+        }
+
+        private static void EnsureParagraphSpacing(Style style, SpacingBetweenLines? sourceSpacing)
+        {
+            var paragraphProperties = style.StyleParagraphProperties;
+            if (paragraphProperties is null)
+            {
+                paragraphProperties = new StyleParagraphProperties();
+                var runProperties = style.StyleRunProperties;
+                if (runProperties is not null)
+                {
+                    style.InsertBefore(paragraphProperties, runProperties);
+                }
+                else
+                {
+                    style.Append(paragraphProperties);
+                }
+            }
+
+            if (paragraphProperties.SpacingBetweenLines is not null)
+            {
+                return;
+            }
+
+            paragraphProperties.SpacingBetweenLines = sourceSpacing is not null
+                ? (SpacingBetweenLines)sourceSpacing.CloneNode(true)
+                : new SpacingBetweenLines
+                {
+                    Before = "0",
+                    After = "0",
+                    Line = "240",
+                    LineRule = LineSpacingRuleValues.Auto
+                };
+        }
+
+        private void ApplyIncludedStyles(OpenXmlElement root, IncludedStyles styles)
+        {
+            foreach (var paragraph in Paragraphs(root))
+            {
+                var properties = paragraph.ParagraphProperties;
+                if (properties is null)
+                {
+                    properties = new ParagraphProperties();
+                    paragraph.PrependChild(properties);
+                }
+
+                var styleId = properties.ParagraphStyleId;
+                var mapped = MapStyle(styleId?.Val, styles.ParagraphDefault, styles.Map);
+                if (mapped is null) continue;
+
+                if (styleId is not null)
+                {
+                    styleId.Val = mapped;
+                }
+                else
+                {
+                    properties.PrependChild(new ParagraphStyleId { Val = mapped });
+                }
+            }
+
+            foreach (var run in root.Descendants<Run>())
+            {
+                var properties = run.RunProperties;
+                var styleId = properties?.RunStyle;
+                var mapped = MapStyle(styleId?.Val, styles.CharacterDefault, styles.Map);
+                if (mapped is null) continue;
+
+                if (properties is null)
+                {
+                    properties = new RunProperties();
+                    run.PrependChild(properties);
+                }
+
+                if (styleId is not null)
+                {
+                    styleId.Val = mapped;
+                }
+                else
+                {
+                    properties.PrependChild(new RunStyle { Val = mapped });
+                }
+            }
+
+            foreach (var table in Tables(root))
+            {
+                var properties = table.TableProperties;
+                if (properties is null)
+                {
+                    properties = new TableProperties();
+                    table.PrependChild(properties);
+                }
+
+                var styleId = properties.TableStyle;
+                var mapped = MapStyle(styleId?.Val, styles.TableDefault, styles.Map);
+                if (mapped is null) continue;
+
+                if (styleId is not null)
+                {
+                    styleId.Val = mapped;
+                }
+                else
+                {
+                    properties.PrependChild(new TableStyle { Val = mapped });
+                }
+            }
+        }
+
+        private string? MapStyle(string? oldId, string? defaultId, IReadOnlyDictionary<string, string> map)
+        {
+            if (!string.IsNullOrEmpty(oldId))
+            {
+                if (map.TryGetValue(oldId, out var mapped))
+                {
+                    return mapped;
+                }
+
+                _diagnostics.Warning(
+                    $"INCLUDE_DOC: стиль «{oldId}» отсутствует в styles.xml включаемого DOCX.",
+                    SourcePosition.Start,
+                    null,
+                    0,
+                    "docsrc.include-doc-style");
+            }
+
+            return defaultId;
+        }
+
+        private static IEnumerable<Paragraph> Paragraphs(OpenXmlElement root)
+        {
+            if (root is Paragraph paragraph)
+            {
+                yield return paragraph;
+            }
+
+            foreach (var child in root.Descendants<Paragraph>())
+            {
+                yield return child;
+            }
+        }
+
+        private static bool IsMeaningfulContent(OpenXmlElement element)
+        {
+            if (element is not Paragraph paragraph)
+            {
+                return true;
+            }
+
+            var text = string.Concat(paragraph.Descendants<Text>().Select(item => item.Text));
+            return !string.IsNullOrWhiteSpace(text)
+                   || paragraph.Descendants<Drawing>().Any();
+        }
+
+        private static IEnumerable<Table> Tables(OpenXmlElement root)
+        {
+            if (root is Table table)
+            {
+                yield return table;
+            }
+
+            foreach (var child in root.Descendants<Table>())
+            {
+                yield return child;
+            }
+        }
+
+        private void CopyIncludedRelationships(
+            MainDocumentPart sourceMain,
+            OpenXmlElement root,
+            Dictionary<string, string> map)
+        {
+            foreach (var blip in root.Descendants<A.Blip>())
+            {
+                if (blip.Embed?.Value is { Length: > 0 } embed)
+                {
+                    blip.Embed = ResolveImageRelationship(sourceMain, embed, map);
+                }
+
+                if (blip.Link?.Value is { Length: > 0 } link)
+                {
+                    _diagnostics.Warning(
+                        $"INCLUDE_DOC: внешняя ссылка на изображение r:id={link} не поддерживается.",
+                        SourcePosition.Start,
+                        null,
+                        0,
+                        "docsrc.include-doc-relationship");
+                    blip.Link = null;
+                }
+            }
+
+            foreach (var hyperlink in root.Descendants<Hyperlink>())
+            {
+                if (hyperlink.Id?.Value is { Length: > 0 } id)
+                {
+                    hyperlink.Id = ResolveHyperlinkRelationship(sourceMain, id, map);
+                }
+            }
+        }
+
+        private string ResolveImageRelationship(
+            MainDocumentPart sourceMain,
+            string oldId,
+            Dictionary<string, string> map)
+        {
+            if (map.TryGetValue(oldId, out var cached))
+            {
+                return cached;
+            }
+
+            var sourcePart = sourceMain.Parts
+                .FirstOrDefault(pair => pair.RelationshipId == oldId)
+                .OpenXmlPart;
+
+            if (sourcePart is not ImagePart imagePart)
+            {
+                _diagnostics.Warning(
+                    $"INCLUDE_DOC: отношение r:id={oldId} не является изображением и не поддерживается.",
+                    SourcePosition.Start,
+                    null,
+                    0,
+                    "docsrc.include-doc-relationship");
+                return oldId;
+            }
+
+            var targetPart = _part.AddImagePart(imagePart.ContentType);
+            using (var stream = imagePart.GetStream())
+            {
+                targetPart.FeedData(stream);
+            }
+
+            var newId = _part.GetIdOfPart(targetPart);
+            map[oldId] = newId;
+            return newId;
+        }
+
+        private string ResolveHyperlinkRelationship(
+            MainDocumentPart sourceMain,
+            string oldId,
+            Dictionary<string, string> map)
+        {
+            if (map.TryGetValue(oldId, out var cached))
+            {
+                return cached;
+            }
+
+            var relationship = sourceMain.HyperlinkRelationships
+                .FirstOrDefault(item => item.Id == oldId);
+            if (relationship is null)
+            {
+                _diagnostics.Warning(
+                    $"INCLUDE_DOC: гиперссылка r:id={oldId} не найдена.",
+                    SourcePosition.Start,
+                    null,
+                    0,
+                    "docsrc.include-doc-relationship");
+                return oldId;
+            }
+
+            var newRelationship = _part.AddHyperlinkRelationship(
+                relationship.Uri,
+                relationship.IsExternal);
+            map[oldId] = newRelationship.Id;
+            return newRelationship.Id;
+        }
+
+        private static void StripHeaderFooterReferences(SectionProperties section)
+        {
+            foreach (var reference in section.Descendants()
+                         .Where(element => element.LocalName is "headerReference" or "footerReference")
+                         .ToList())
+            {
+                reference.Remove();
+            }
+        }
+
+        private static void ApplyIncludedReplacements(
+            OpenXmlElement root,
+            IReadOnlyList<TextReplacement> replacements)
+        {
+            if (replacements.Count == 0) return;
+
+            foreach (var paragraph in Paragraphs(root))
+            {
+                foreach (var replacement in replacements)
+                {
+                    ReplaceInParagraph(paragraph, replacement.Old, replacement.New);
+                }
+            }
+        }
+
+        private static void ReplaceInParagraph(Paragraph paragraph, string oldText, string newText)
+        {
+            if (oldText.Length == 0) return;
+
+            var searchStart = 0;
+            while (true)
+            {
+                var texts = paragraph.Descendants<Text>().ToList();
+                if (texts.Count == 0) return;
+
+                var full = new StringBuilder();
+                foreach (var text in texts)
+                {
+                    full.Append(text.Text);
+                }
+
+                var index = full.ToString().IndexOf(oldText, searchStart, StringComparison.Ordinal);
+                if (index < 0) return;
+
+                var endIndex = index + oldText.Length;
+                var position = 0;
+                var startNode = -1;
+                var startOffset = 0;
+                var endNode = -1;
+                var endOffset = 0;
+
+                for (var i = 0; i < texts.Count; i++)
+                {
+                    var length = texts[i].Text?.Length ?? 0;
+                    if (startNode < 0 && index < position + length)
+                    {
+                        startNode = i;
+                        startOffset = index - position;
+                    }
+                    if (endNode < 0 && endIndex <= position + length)
+                    {
+                        endNode = i;
+                        endOffset = endIndex - position;
+                    }
+                    position += length;
+                }
+
+                if (startNode < 0 || endNode < 0) return;
+
+                if (startNode == endNode)
+                {
+                    var value = texts[startNode].Text ?? string.Empty;
+                    SetText(texts[startNode], value[..startOffset] + newText + value[endOffset..]);
+                }
+                else
+                {
+                    var startValue = texts[startNode].Text ?? string.Empty;
+                    SetText(texts[startNode], startValue[..startOffset] + newText);
+
+                    for (var i = startNode + 1; i < endNode; i++)
+                    {
+                        SetText(texts[i], string.Empty);
+                    }
+
+                    var endValue = texts[endNode].Text ?? string.Empty;
+                    SetText(texts[endNode], endValue[endOffset..]);
+                }
+
+                searchStart = index + newText.Length;
+            }
+        }
+
+        private static void SetText(Text text, string value)
+        {
+            text.Text = value;
+            text.Space = SpaceProcessingModeValues.Preserve;
+        }
+
+        private void RemapIncludedIds(IReadOnlyList<OpenXmlElement> clones)
+        {
+            var bookmarks = new Dictionary<string, string>(StringComparer.Ordinal);
+
+            string NewBookmarkId(string oldId)
+            {
+                if (bookmarks.TryGetValue(oldId, out var mapped))
+                {
+                    return mapped;
+                }
+
+                mapped = (_nextBookmarkId++).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                bookmarks[oldId] = mapped;
+                return mapped;
+            }
+
+            foreach (var clone in clones)
+            {
+                foreach (var start in clone.Descendants<BookmarkStart>())
+                {
+                    if (start.Id?.Value is { Length: > 0 } id)
+                    {
+                        start.Id = NewBookmarkId(id);
+                    }
+                }
+
+                foreach (var end in clone.Descendants<BookmarkEnd>())
+                {
+                    if (end.Id?.Value is { Length: > 0 } id)
+                    {
+                        end.Id = NewBookmarkId(id);
+                    }
+                }
+
+                foreach (var drawing in clone.Descendants<WP.DocProperties>())
+                {
+                    drawing.Id = _nextDrawingId++;
+                }
+
+                foreach (var drawing in clone.Descendants<PIC.NonVisualDrawingProperties>())
+                {
+                    drawing.Id = _nextDrawingId++;
+                }
+            }
+        }
+
+        private sealed record IncludedStyles(
+            IReadOnlyDictionary<string, string> Map,
+            string? ParagraphDefault,
+            string? CharacterDefault,
+            string? TableDefault);
+
         private void WriteParagraph(ParagraphBlock block)
         {
             var paragraph = NewParagraph(block.StyleKey ?? "body");
+            string? bookmark = null;
+            string? bookmarkId = null;
+            if (_headingBookmarks.TryGetValue(block, out var name))
+            {
+                bookmark = name;
+                bookmarkId = (_nextBookmarkId++).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                paragraph.Append(new BookmarkStart { Id = bookmarkId, Name = bookmark });
+            }
+
             foreach (var run in block.Runs)
             {
                 paragraph.Append(BuildRun(run));
             }
+
+            if (bookmarkId is not null)
+            {
+                paragraph.Append(new BookmarkEnd { Id = bookmarkId });
+            }
+
             _part.Document!.Body!.Append(paragraph);
         }
 
         private void WriteList(ListBlock block)
         {
+            if (!string.IsNullOrEmpty(block.Caption))
+            {
+                var caption = NewParagraph(block.StyleKey ?? "body");
+                caption.Append(BuildRun(new TextRun(block.Caption)));
+                _part.Document!.Body!.Append(caption);
+            }
+
             foreach (var item in block.Items)
             {
                 var paragraph = NewParagraph(block.StyleKey ?? "body");
-                paragraph.Append(BuildRun(new TextRun(block.Prefix + item)));
+
+                // Word не позволяет удалить автоматические таб-стопы, но первый же
+                // пользовательский таб-стоп убирает автоматические слева от него.
+                // Отступ первой строки остаётся 1.25 см, дальше каждый уровень +1.25 см.
+                if (item.Level > 0)
+                {
+                    var tabs = new Tabs();
+                    for (var level = 1; level <= item.Level; level++)
+                    {
+                        tabs.Append(new TabStop
+                        {
+                            Val = TabStopValues.Left,
+                            Position = DefaultConfig.FirstLineIndentTwips * (level + 1)
+                        });
+                    }
+                    paragraph.GetFirstChild<ParagraphProperties>()?.Append(tabs);
+                }
+
+                // Явные w:tab: обычный '\t' внутри w:t не создаёт табуляцию в Word.
+                for (var level = 0; level < item.Level; level++)
+                {
+                    paragraph.Append(new Run(new TabChar()));
+                }
+                paragraph.Append(BuildRun(new TextRun(block.Prefix + item.Text)));
                 _part.Document!.Body!.Append(paragraph);
             }
         }
@@ -296,6 +1252,12 @@ public static class DocxRenderer
 
         private void WritePageBreak() =>
             _part.Document!.Body!.Append(new Paragraph(new Run(new Break { Type = BreakValues.Page })));
+
+        private void WriteSectionBreak()
+        {
+            var section = CreateDefaultSectionProperties();
+            _part.Document!.Body!.Append(new Paragraph(new ParagraphProperties(section)));
+        }
 
         private Paragraph NewParagraph(string? styleKey)
         {

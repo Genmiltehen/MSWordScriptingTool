@@ -114,6 +114,13 @@ public static class Interpolator
         return TryResolve(root, canonical, out resolved);
     }
 
+    /// <summary>
+    /// Читает путь с маркером в произвольной позиции строки, не разрешая его.
+    /// Возвращает канонический путь и индекс сразу после него.
+    /// </summary>
+    public static string? ReadPath(string text, int start, char marker, out int nextIndex) =>
+        TryReadPath(text, start, marker, out nextIndex);
+
     private static string? TryReadPath(string text, int start, out int nextIndex) =>
         TryReadPath(text, start, '$', out nextIndex);
 

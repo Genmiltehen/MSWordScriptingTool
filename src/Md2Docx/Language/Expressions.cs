@@ -7,9 +7,7 @@ public sealed record InvokeExpression(
     string Name,
     DataValue Argument,
     SourcePosition Position,
-    bool Inline = false,
     int Length = 0,
-    DataValue? InlineStyle = null,
     bool ArgumentResolved = false) : Expression(Position, Length);
 
 public sealed record DefineExpression(

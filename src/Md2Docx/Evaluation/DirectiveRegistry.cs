@@ -18,18 +18,44 @@ public sealed record ResolveResult(
 public sealed class DirectiveRegistry
 {
     private readonly Dictionary<string, List<DirectiveRegistration>> _builtins = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, List<DirectiveValueRegistration>> _values = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<DefineExpression>> _userDefinitions = new(StringComparer.Ordinal);
 
-    public void RegisterBuiltins(ConfigRegistry config)
+    public void RegisterConfig(ConfigRegistry config)
     {
         foreach (var directive in config.Directives)
         {
             Register(_builtins, directive);
         }
+        foreach (var directive in config.ValueDirectives)
+        {
+            RegisterValue(directive);
+        }
         foreach (var definition in config.InitialDefinitions)
         {
             Define(definition);
         }
+    }
+
+    public void RegisterBuiltins(ConfigRegistry config) => RegisterConfig(config);
+
+    /// <summary>Ищет value-обработчик встроенной директивы по имени и сигнатуре.</summary>
+    public DirectiveValueRegistration? FindValue(string name, DataValue argument)
+    {
+        if (!_values.TryGetValue(name, out var values))
+        {
+            return null;
+        }
+
+        DirectiveValueRegistration? match = null;
+        foreach (var item in values)
+        {
+            if (SignatureValidator.Matches(item.Signature, argument))
+            {
+                match = item;
+            }
+        }
+        return match;
     }
 
     public void Define(DefineExpression expression)
@@ -89,6 +115,16 @@ public sealed class DirectiveRegistry
         {
             list = [];
             target[registration.Name] = list;
+        }
+        list.Add(registration);
+    }
+
+    private void RegisterValue(DirectiveValueRegistration registration)
+    {
+        if (!_values.TryGetValue(registration.Name, out var list))
+        {
+            list = [];
+            _values[registration.Name] = list;
         }
         list.Add(registration);
     }
