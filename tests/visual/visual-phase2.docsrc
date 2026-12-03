@@ -95,14 +95,15 @@
 
 @H1"Приложения"
 
+@TEXT"Ссылки на приложения: %{@REF{"type": "appendix", "name": "schemes"}} и %{@REF{"type": "appendix", "name": "extra"}}."
+
 @APPENDIX{
-  "letter": "А",
+  "id": "schemes",
   "title": "Схемы алгоритмов",
-  "type": "обязательное",
-  "name": "schemes"
+  "type": "обязательное"
 }
 
-@TEXT"Ссылка на приложение: %{@APPENDIX_REF"schemes"}."
+@TEXT"Ссылка на приложение: %{@REF{"type": "appendix", "name": "schemes"}}."
 
 @TABLE{
   "caption": "Параметры схемы",
@@ -120,7 +121,7 @@
 @TEXT"Ссылки приложения: таблица А.1, рисунок %{@REF_ID{"type": "image", "name": "app-scheme"}}."
 
 @APPENDIX{
+  "id": "extra",
   "title": "Дополнительные материалы",
-  "type": "справочное",
-  "name": "extra"
+  "type": "справочное"
 }

@@ -318,7 +318,10 @@ public sealed class DocumentSettings
 - `AppendixLetter` в `BuilderContext`: `NEW_ID`/`REF_ID` дают `А.1`;
   счётчики сбрасываются при входе.
 - Запись в TOC: «ПРИЛОЖЕНИЕ А Название».
-- `@APPENDIX_REF`, `@APPENDIX_SECTION`.
+- `@REF{"type":"appendix","name":"id"}` вместо отдельной `@APPENDIX_REF`,
+  `@APPENDIX_SECTION`.
+- Буквы назначаются автоматически; ссылки проверяются на алфавитный порядок
+  и пропуск объявленных приложений.
 - Валидация: буква, тип, дубликаты, порядок, ссылки.
 
 ### 2.5. Код
@@ -339,7 +342,10 @@ public sealed class DocumentSettings
 `cantSplit`, `align`, `width` и разрывом по `splitAfter`, `@FIGURE` в ядре
 (ширина, поворот, легенда, `number:none`, `keepNext`), `@LISTING`
 (подпись, `numbers`, `font`, `lines`, `encoding`, `stripEmpty`, `columns`,
-`replace_tab`), `@APPENDIX`/`@APPENDIX_REF`/`@APPENDIX_SECTION` и `@GLOB`.
+`replace_tab`), `@APPENDIX`/`@APPENDIX_SECTION` и `@GLOB`.
+`@GLOB` использует `Meziantou.Framework.Globbing` (поддержка `**` и `{a,b}`);
+`@APPENDIX` сам выдаёт буквы, ссылки идут по `id` через `@REF`, проверяется
+алфавитный порядок ссылок и пропуск объявленных приложений.
 
 Автоматический перенос таблицы по высоте, десятичное выравнивание,
 `@ITEM_REF`/`@FIG_REF` с частью «а» и валидация «код вне приложения»
