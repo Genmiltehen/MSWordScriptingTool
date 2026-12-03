@@ -209,6 +209,7 @@ JSON-строки `@TEXT"..."`:
 ```docsrc
 @SETTINGS{
   "language": "ru-RU",
+  "compatibilityMode": "15",
   "autoHyphenation": "true",
   "hyphenationZone": "360",
   "consecutiveHyphenLimit": "2",
@@ -222,6 +223,8 @@ JSON-строки `@TEXT"..."`:
 ```
 
 - `language` пишется в `styles.xml` (`docDefaults`), остальное — в `settings.xml`.
+- `compatibilityMode` по умолчанию `15` (Word 2013+). Без него Word открывает
+  файл как старый и включает `[Режим ограниченной функциональности]`.
 - Значения — строки: `"true"`/`"false"`, `"1"`/`"0"`, числа.
 - Неизвестный ключ — `docsrc.settings-unknown`; неверное значение —
   `docsrc.settings-value`.

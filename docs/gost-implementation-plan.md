@@ -88,6 +88,7 @@
 ```docsrc
 @SETTINGS{
   "language": "ru-RU",
+  "compatibilityMode": "15",
   "autoHyphenation": "true",
   "hyphenationZone": "360",
   "consecutiveHyphenLimit": "2",
@@ -149,6 +150,9 @@ public sealed class DocumentSettings
 - `language` пишется не в `settings.xml`, а в `styles.xml` (`docDefaults` или
   `Normal`), плюс при необходимости `w:themeFontLang`.
 - `compatibility` маппится в `w:compat`; набор флагов расширяемый.
+- `compatibilityMode` по умолчанию `15` (Word 2013+): без него Word открывает
+  файл как старый и включает `[Режим ограниченной функциональности]`, меняя
+  line breaking. Допустимы `12`/`14`/`15`.
 - Phase 1: `raw`/`RenderContext.Settings` для любых `w:...`, которых нет в
   typed-модели. Это важно, чтобы `settings.xml` не был закрытым списком.
 
