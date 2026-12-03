@@ -6,12 +6,20 @@
 
 ## Запуск
 
+`m2docx` находится в `PATH` и указывает на `src/Md2Docx.Cli/bin/Debug`.
+
 ```powershell
+# все файлы папки
 pwsh tests/visual/run.ps1
+
+# или один файл
+m2docx tests/visual/visual-all.docsrc -o tests/visual/visual-all.docx
 ```
 
-Скрипт собирает решение и конвертирует все `*.docsrc` в этой папке в `*.docx`.
-Диагностики (включая `docsrc.dash-normalized`) выводятся в консоль.
+Скрипт собирает решение и запускает `m2docx` из `PATH`; если `m2docx` в `PATH`
+нет, используется `src/Md2Docx.Cli/bin/Debug/net10.0/md2docx.exe`. Все
+`*.docsrc` в папке конвертируются в `*.docx`. Диагностики (включая
+`docsrc.dash-normalized`) выводятся в консоль.
 
 Открывать файлы в **Word и LibreOffice** — поведение полей и переносов
 отличается. В Word обновить поля: `Ctrl+A` → `F9`; в LibreOffice:
