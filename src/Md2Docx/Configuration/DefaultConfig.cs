@@ -80,14 +80,6 @@ public static class DefaultConfig
                     new KeepNext(),
                     new KeepLines(),
                     new SuppressAutoHyphens(),
-                    new SpacingBetweenLines
-                    {
-                        // Пробельная строка после заголовка. BeforeLines не задаём:
-                        // иначе после H1 + перед H2 получаются две пустые строки.
-                        AfterLines = 100,
-                        Line = "240",
-                        LineRule = LineSpacingRuleValues.Auto
-                    },
                     new Indentation { Left = FirstLineIndentTwips.ToString(), FirstLine = "0" },
                     new Justification { Val = JustificationValues.Left }),
                 new StyleRunProperties(new Bold()));
@@ -522,7 +514,7 @@ public static class DefaultConfig
     }
 
     [Directive("BLANK", "[]")]
-    public static void Blank(BuilderContext context, DataValue argument) => context.Document.Add(new ParagraphBlock([]));
+    public static void Blank(BuilderContext context, DataValue argument) => AddBlank(context);
 
     // @BLANK"3" — три пустых абзаца за один вызов.
     [Directive("BLANK", "\"int\"")]
@@ -538,8 +530,32 @@ public static class DefaultConfig
 
         for (var i = 0; i < count; i++)
         {
-            context.Document.Add(new ParagraphBlock([]));
+            AddBlank(context);
         }
+    }
+
+    private static void AddBlank(BuilderContext context) =>
+        context.Document.Add(new ParagraphBlock([]));
+
+    private static void EnsureBlankBeforeHeading(BuilderContext context)
+    {
+        if (context.Document.Blocks.Count == 0)
+        {
+            return;
+        }
+
+        var last = context.Document.Blocks[^1];
+        if (last is PageBreakBlock or SectionBreakBlock)
+        {
+            return;
+        }
+
+        if (last is ParagraphBlock paragraph && paragraph.Runs.Count == 0)
+        {
+            return;
+        }
+
+        AddBlank(context);
     }
 
     // Устаревшая форма без caption сохранена для совместимости.
@@ -637,11 +653,13 @@ public static class DefaultConfig
             ["type"] = new StringValue("heading1"),
             ["text"] = $"{context.GetHeadingNumber(1)} {title}"
         }));
+        Blank(context, argument);
     }
 
     [Directive("H2", "\"string\"")]
     public static void H2(BuilderContext context, DataValue argument)
     {
+        EnsureBlankBeforeHeading(context);
         context.AdvanceSection();
         var title = NormalizeHeadingTitle(context, BuiltinActions.AsString(argument));
         Style(context, new ObjectValue(new Dictionary<string, DataValue>
@@ -649,6 +667,7 @@ public static class DefaultConfig
             ["type"] = new StringValue("heading2"),
             ["text"] = $"{context.GetHeadingNumber(2)} {title}"
         }));
+        Blank(context, argument);
     }
 
     [Directive("H3", "\"string\"")]
@@ -761,11 +780,13 @@ public static class DefaultConfig
             AddPageBreak(context);
         }
 
+        EnsureBlankBeforeHeading(context);
         Style(context, new ObjectValue(new Dictionary<string, DataValue>
         {
             ["type"] = new StringValue(styleKey),
             ["text"] = new StringValue(NormalizeHeadingTitle(context, title))
         }));
+        AddBlank(context);
     }
 
     // Оглавление: заголовок + поле TOC, настроенное как в эталонном документе.
