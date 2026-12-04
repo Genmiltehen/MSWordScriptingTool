@@ -1,0 +1,29 @@
+// Визуальная проверка библиографии: @SOURCE, @CITE, @BIBLIO.
+// Запуск:
+//   m2docx tests/visual/visual-bibliography.docsrc -o visual-bibliography.docx
+//
+// Источники лежат в sources/bibliography.docsrc и загружаются самим @BIBLIO.
+
+@H1"Введение"
+
+@TEXT"Согласно %{@CITE"knuth"}, модель считается линейной."
+
+@TEXT"В статье %{@CITE{"id": "kozl", "page": "50"}} описан подход к интерфейсам."
+
+@TEXT"Сведения приведены на портале %{@CITE"pravo"}."
+
+@TEXT"Оформление описаний выполнено по %{@CITE"gost71"}."
+
+@H1"Заключение"
+
+@TEXT"Ссылки на источники оформлены по ГОСТ 7.1–2003."
+
+@TEXT"Дополнительные материалы: %{@REF{"type": "appendix", "id": "extra"}}."
+
+@BIBLIO"sources/bibliography.docsrc"
+
+@APPENDIX{
+  "id": "extra",
+  "title": "Дополнительные материалы",
+  "type": "справочное"
+}
