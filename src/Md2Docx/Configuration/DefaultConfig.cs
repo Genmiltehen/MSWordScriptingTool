@@ -871,6 +871,7 @@ public static class DefaultConfig
 
         var figureOptions = new FigureOptions(
             width, rotation, legend, keepNext, newPage, numberEnabled, blank);
+        var imageOptions = figureOptions with { Blank = false, Legend = null };
 
         if (blank)
         {
@@ -881,16 +882,34 @@ public static class DefaultConfig
                 AddBlank(context);
             }
 
-            context.Document.Add(new FigureBlock(
-                full,
-                caption,
-                number,
-                figureOptions with { Blank = false }));
+            context.Document.Add(new FigureBlock(full, null, null, imageOptions));
             AddBlank(context);
         }
         else
         {
-            context.Document.Add(new FigureBlock(full, caption, number, figureOptions));
+            context.Document.Add(new FigureBlock(full, null, null, imageOptions));
+        }
+
+        if (caption is not null)
+        {
+            var captionText = number is null
+                ? caption
+                : $"Рисунок {number} – {caption}";
+            context.Document.Add(new ParagraphBlock(
+                [new TextRun(captionText)],
+                "imageCaption"));
+        }
+
+        if (legend is not null)
+        {
+            context.Document.Add(new ParagraphBlock(
+                [new TextRun(legend)],
+                "figureLegend"));
+        }
+
+        if (blank)
+        {
+            AddBlank(context);
         }
     }
 
