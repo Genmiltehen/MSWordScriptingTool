@@ -152,6 +152,12 @@ public sealed record FigureBlock(
     string? Number = null,
     FigureOptions? Options = null) : DocumentBlock;
 
+/// <summary>Формула в OMML; Number — номер без скобок, Where — пояснение «где …».</summary>
+public sealed record FormulaBlock(
+    string Omml,
+    string? Number = null,
+    string? Where = null) : DocumentBlock;
+
 /// <summary>Замена текста внутри включаемого DOCX.</summary>
 public sealed record TextReplacement(string Old, string New);
 

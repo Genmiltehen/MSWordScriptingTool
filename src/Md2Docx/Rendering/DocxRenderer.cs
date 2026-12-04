@@ -6,6 +6,7 @@ using DocumentFormat.OpenXml.Wordprocessing;
 using Md2Docx.Configuration;
 using Md2Docx.Evaluation;
 using A = DocumentFormat.OpenXml.Drawing;
+using M = DocumentFormat.OpenXml.Math;
 using PIC = DocumentFormat.OpenXml.Drawing.Pictures;
 using WP = DocumentFormat.OpenXml.Drawing.Wordprocessing;
 
@@ -270,6 +271,9 @@ public static class DocxRenderer
                     break;
                 case FigureBlock figure:
                     WriteFigure(figure);
+                    break;
+                case FormulaBlock formula:
+                    WriteFormula(formula);
                     break;
                 case PageBreakBlock:
                     WritePageBreak();
@@ -1421,6 +1425,47 @@ public static class DocxRenderer
             }
 
             return paragraph;
+        }
+
+        private void WriteFormula(FormulaBlock block)
+        {
+            var paragraph = NewParagraph("formula");
+            var properties = paragraph.GetFirstChild<ParagraphProperties>()!;
+
+            if (!string.IsNullOrEmpty(block.Number))
+            {
+                properties.Append(new Tabs(
+                    new TabStop
+                    {
+                        Val = TabStopValues.Center,
+                        Position = ContentWidthTwips / 2
+                    },
+                    new TabStop
+                    {
+                        Val = TabStopValues.Right,
+                        Position = ContentWidthTwips
+                    }));
+
+                paragraph.Append(new Run(new TabChar()));
+                paragraph.Append(new M.OfficeMath(block.Omml));
+                paragraph.Append(new Run(new TabChar()));
+                paragraph.Append(new Run(new Text($"({block.Number})")));
+            }
+            else
+            {
+                properties.Append(new Justification { Val = JustificationValues.Center });
+                paragraph.Append(new M.OfficeMath(block.Omml));
+            }
+
+            var body = _part.Document!.Body!;
+            body.Append(paragraph);
+
+            if (!string.IsNullOrWhiteSpace(block.Where))
+            {
+                var where = NewParagraph("formulaWhere");
+                where.Append(BuildRun(new TextRun(block.Where)));
+                body.Append(where);
+            }
         }
 
         private void WriteImage(ImageBlock block)

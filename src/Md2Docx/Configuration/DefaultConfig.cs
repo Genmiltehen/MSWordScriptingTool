@@ -20,6 +20,8 @@ namespace Md2Docx.Configuration;
 [StyleMapping("figureLegend", "FigureLegend")]
 [StyleMapping("tableCaption", "TableCaption")]
 [StyleMapping("bibliography", "Bibliography")]
+[StyleMapping("formula", "Formula")]
+[StyleMapping("formulaWhere", "FormulaWhere")]
 [StyleMapping("center", "Title")]
 [StyleMapping("title", "Title")]
 [StyleMapping("titleBold", "TitleBold")]
@@ -294,6 +296,27 @@ public static class DefaultConfig
             .With(
                 new StyleParagraphProperties(
                     new Indentation { Left = "0", FirstLine = FirstLineIndentTwips.ToString() },
+                    new Justification { Val = JustificationValues.Both }));
+
+        // Формула: без отступа, номер справа через таб-стопы.
+        yield return ParagraphStyle("Formula", "О. Формула", "Normal")
+            .With(
+                new StyleParagraphProperties(
+                    new KeepLines(),
+                    new SpacingBetweenLines
+                    {
+                        Before = "0",
+                        After = "0",
+                        Line = "240",
+                        LineRule = LineSpacingRuleValues.Auto
+                    },
+                    new Indentation { Left = "0", FirstLine = "0" }));
+
+        // Пояснение «где …» после формулы.
+        yield return ParagraphStyle("FormulaWhere", "О. Пояснение к формуле", "Normal")
+            .With(
+                new StyleParagraphProperties(
+                    new Indentation { Left = "0", FirstLine = "0" },
                     new Justification { Val = JustificationValues.Both }));
 
         // Титульный лист: центрирование без отступа первой строки.
@@ -1221,6 +1244,153 @@ public static class DefaultConfig
                 [new TextRun($"{entry.Number}. {entry.Description}")],
                 "bibliography"));
         }
+    }
+
+    [Directive("FORMULA", "\"string\"")]
+    public static void FormulaLatex(BuilderContext context, DataValue argument) =>
+        AddFormula(context, BuiltinActions.AsString(argument), null, true, null);
+
+    [Directive("FORMULA", "\"object\"")]
+    public static void Formula(BuilderContext context, DataValue argument)
+    {
+        if (argument is not ObjectValue obj)
+        {
+            context.Diagnostics.Warning(
+                "FORMULA ожидает объект { latex, id, number, where }.",
+                context.CurrentPosition,
+                null,
+                context.CurrentLength,
+                "docsrc.formula-argument");
+            return;
+        }
+
+        foreach (var key in obj.Properties.Keys)
+        {
+            if (key is not ("latex" or "formula" or "text" or "id" or "name"
+                or "number" or "where"))
+            {
+                context.Diagnostics.Warning(
+                    $"FORMULA: неизвестное поле «{key}».",
+                    context.CurrentPosition,
+                    null,
+                    context.CurrentLength,
+                    "docsrc.formula-field");
+            }
+        }
+
+        var latex = ReadStringOption(obj, "latex", string.Empty, context);
+        if (latex.Length == 0)
+        {
+            latex = ReadStringOption(obj, "formula", string.Empty, context);
+        }
+        if (latex.Length == 0)
+        {
+            latex = ReadStringOption(obj, "text", string.Empty, context);
+        }
+        if (string.IsNullOrWhiteSpace(latex))
+        {
+            context.Diagnostics.Warning(
+                "FORMULA: поле latex обязательно.",
+                context.CurrentPosition,
+                null,
+                context.CurrentLength,
+                "docsrc.formula-latex");
+            return;
+        }
+
+        var id = ReadStringOption(obj, "id", string.Empty, context).Trim();
+        if (id.Length == 0)
+        {
+            id = ReadStringOption(obj, "name", string.Empty, context).Trim();
+        }
+
+        var number = true;
+        if (obj.Properties.TryGetValue("number", out var numberValue))
+        {
+            var raw = BuiltinActions.AsString(numberValue).Trim().ToLowerInvariant();
+            number = raw is not ("none" or "false" or "0" or "off" or "no");
+        }
+
+        var where = ReadStringOption(obj, "where", string.Empty, context).Trim();
+        AddFormula(context, latex, id, number, where.Length == 0 ? null : where);
+    }
+
+    private static void AddFormula(
+        BuilderContext context,
+        string latex,
+        string? id,
+        bool numbered,
+        string? where)
+    {
+        var omml = LatexOmml.Convert(latex, context);
+        if (omml is null)
+        {
+            return;
+        }
+
+        string? number = null;
+        if (numbered)
+        {
+            number = context.NewReferenceId(
+                "formula",
+                string.IsNullOrWhiteSpace(id) ? null : id);
+        }
+
+        var whereText = where is null
+            ? null
+            : TextInterpolator.Expand(where, context);
+        if (!string.IsNullOrWhiteSpace(whereText)
+            && !whereText.StartsWith("где ", StringComparison.OrdinalIgnoreCase))
+        {
+            whereText = "где " + whereText;
+        }
+
+        context.Document.Add(new FormulaBlock(omml, number, whereText));
+    }
+
+    [DirectiveValue("FORMULA_REF", "\"string\"")]
+    [DirectiveValue("FORMULA_REF", "object")]
+    public static DataValue? FormulaRefValue(BuilderContext context, DataValue argument) =>
+        ResolveFormulaRef(context, argument) is { } id
+            ? new StringValue($"({id})")
+            : null;
+
+    [Directive("FORMULA_REF", "\"string\"")]
+    [Directive("FORMULA_REF", "object")]
+    public static void FormulaRef(BuilderContext context, DataValue argument)
+    {
+        if (ResolveFormulaRef(context, argument) is { } id)
+        {
+            Text(context, new StringValue($"({id})"));
+        }
+    }
+
+    private static string? ResolveFormulaRef(BuilderContext context, DataValue argument)
+    {
+        var name = argument switch
+        {
+            StringValue value => value.Value.Trim(),
+            ObjectValue obj when obj.Properties.TryGetValue("name", out var nameValue) =>
+                BuiltinActions.AsString(nameValue).Trim(),
+            ObjectValue obj when obj.Properties.TryGetValue("id", out var idValue) =>
+                BuiltinActions.AsString(idValue).Trim(),
+            _ => string.Empty
+        };
+
+        if (name.Length == 0)
+        {
+            context.Diagnostics.Warning(
+                "FORMULA_REF требует id/name формулы.",
+                context.CurrentPosition,
+                null,
+                context.CurrentLength,
+                "docsrc.formula-ref");
+            return null;
+        }
+
+        return context.TryGetReferenceId("formula", name, out var id)
+            ? id
+            : context.DeferReference("formula", name);
     }
 
     [Directive("IMAGE", "\"string|object\"")]
