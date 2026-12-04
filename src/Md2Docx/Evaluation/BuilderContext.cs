@@ -81,6 +81,10 @@ public sealed class BuilderContext
     public IDictionary<string, object?> State { get; } =
         new Dictionary<string, object?>(StringComparer.Ordinal);
 
+    /// <summary>Коды предупреждений, скрытых @SILENCE_WARNING.</summary>
+    public HashSet<string> SilencedWarnings { get; } =
+        new(StringComparer.OrdinalIgnoreCase);
+
     public List<string> Trace { get; } = [];
 
     public IIncludeEvaluator? IncludeEvaluator { get; set; }

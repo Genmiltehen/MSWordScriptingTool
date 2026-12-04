@@ -667,6 +667,47 @@ public static class DefaultConfig
         }
     }
 
+    [Directive("SILENCE_WARNING", "\"string\"")]
+    public static void SilenceWarning(BuilderContext context, DataValue argument)
+    {
+        if (argument is not StringValue code || string.IsNullOrWhiteSpace(code.Value))
+        {
+            context.Diagnostics.Warning(
+                "SILENCE_WARNING ожидает непустой код предупреждения.",
+                context.CurrentPosition,
+                null,
+                context.CurrentLength,
+                "docsrc.silence-warning");
+            return;
+        }
+
+        context.SilencedWarnings.Add(code.Value.Trim());
+    }
+
+    [Directive("SILENCE_WARNING", "[\"string\", \"...\"]")]
+    public static void SilenceWarnings(BuilderContext context, DataValue argument)
+    {
+        if (argument is not ArrayValue array)
+        {
+            context.Diagnostics.Warning(
+                "SILENCE_WARNING ожидает строку или массив строк.",
+                context.CurrentPosition,
+                null,
+                context.CurrentLength,
+                "docsrc.silence-warning");
+            return;
+        }
+
+        foreach (var item in array.Items)
+        {
+            var code = BuiltinActions.AsString(item).Trim();
+            if (code.Length > 0)
+            {
+                context.SilencedWarnings.Add(code);
+            }
+        }
+    }
+
     private static void EnsureBlankBeforeHeading(BuilderContext context)
     {
         if (context.Document.Blocks.Count == 0)

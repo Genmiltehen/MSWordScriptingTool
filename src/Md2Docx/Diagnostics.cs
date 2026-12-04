@@ -59,5 +59,19 @@ public sealed class DiagnosticBag
 
     public void AddRange(IEnumerable<Diagnostic> diagnostics) => _items.AddRange(diagnostics);
 
+    /// <summary>Удаляет предупреждения с указанными кодами. Ошибки не затрагивает.</summary>
+    public void SuppressWarnings(IReadOnlySet<string> codes)
+    {
+        if (codes.Count == 0)
+        {
+            return;
+        }
+
+        _items.RemoveAll(diagnostic =>
+            diagnostic.Severity == DiagnosticSeverity.Warning
+            && diagnostic.Code is not null
+            && codes.Contains(diagnostic.Code));
+    }
+
     public void Clear() => _items.Clear();
 }

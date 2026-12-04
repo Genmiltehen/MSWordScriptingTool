@@ -74,6 +74,8 @@ public sealed class DocsrcCompiler
             sourceName,
             Options.NormalizeDashes);
 
+        diagnostics.SuppressWarnings(context.SilencedWarnings);
+
         return new EvaluationReport(context.Document, diagnostics, context.Trace);
     }
 }
