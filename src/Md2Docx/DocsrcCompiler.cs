@@ -63,6 +63,7 @@ public sealed class DocsrcCompiler
         var evaluator = new Evaluator(registry, context, sourceName);
         evaluator.Evaluate(expressions);
         context.ResolveDeferredReferences();
+        context.ResolveCitations();
         context.ValidateAppendixReferences();
 
         DocumentValidator.Validate(

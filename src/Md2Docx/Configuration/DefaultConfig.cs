@@ -19,6 +19,7 @@ namespace Md2Docx.Configuration;
 [StyleMapping("imageCaption", "ImageCaption")]
 [StyleMapping("figureLegend", "FigureLegend")]
 [StyleMapping("tableCaption", "TableCaption")]
+[StyleMapping("bibliography", "Bibliography")]
 [StyleMapping("center", "Title")]
 [StyleMapping("title", "Title")]
 [StyleMapping("titleBold", "TitleBold")]
@@ -262,6 +263,13 @@ public static class DefaultConfig
                     new KeepNext(),
                     new Indentation { FirstLine = "0", Left = "0" },
                     new Justification { Val = JustificationValues.Left }));
+
+        // Пункт списка использованных источников: абзацный отступ 1,25 см.
+        yield return ParagraphStyle("Bibliography", "О. Источник", "Normal")
+            .With(
+                new StyleParagraphProperties(
+                    new Indentation { Left = "0", FirstLine = FirstLineIndentTwips.ToString() },
+                    new Justification { Val = JustificationValues.Both }));
 
         // Титульный лист: центрирование без отступа первой строки.
         yield return ParagraphStyle("Title", "Титул", "Normal")
@@ -912,6 +920,264 @@ public static class DefaultConfig
     {
         // Разрыв страницы внутри приложения без смены буквы и счётчиков.
         AddPageBreak(context);
+    }
+
+    [Directive("SOURCE", "object")]
+    public static void Source(BuilderContext context, DataValue argument)
+    {
+        if (argument is not ObjectValue source)
+        {
+            context.Diagnostics.Warning(
+                "SOURCE ожидает объект { id, text } или структурированное описание.",
+                context.CurrentPosition,
+                null,
+                context.CurrentLength,
+                "docsrc.source-argument");
+            return;
+        }
+
+        if (!source.Properties.TryGetValue("id", out var idValue)
+            || string.IsNullOrWhiteSpace(BuiltinActions.AsString(idValue)))
+        {
+            context.Diagnostics.Warning(
+                "SOURCE: поле id обязательно.",
+                context.CurrentPosition,
+                null,
+                context.CurrentLength,
+                "docsrc.source-id");
+            return;
+        }
+
+        var id = BuiltinActions.AsString(idValue).Trim();
+        var description = SourceFormatter.Build(source, context);
+        if (string.IsNullOrWhiteSpace(description))
+        {
+            return;
+        }
+
+        context.DefineSource(id, description);
+    }
+
+    [DirectiveValue("CITE", "\"string\"")]
+    [DirectiveValue("CITE", "object")]
+    public static DataValue? CiteValue(BuilderContext context, DataValue argument) =>
+        ReadCitation(context, argument) is { } citation
+            ? new StringValue(context.CiteSource(
+                citation.Id, citation.Page, citation.Figure, citation.Table))
+            : null;
+
+    [Directive("CITE", "\"string\"")]
+    [Directive("CITE", "object")]
+    public static void Cite(BuilderContext context, DataValue argument)
+    {
+        if (ReadCitation(context, argument) is { } citation)
+        {
+            var token = context.CiteSource(
+                citation.Id, citation.Page, citation.Figure, citation.Table);
+            if (token.Length > 0)
+            {
+                Text(context, new StringValue(token));
+            }
+        }
+    }
+
+    private static CitationArguments? ReadCitation(BuilderContext context, DataValue argument)
+    {
+        switch (argument)
+        {
+            case StringValue id when !string.IsNullOrWhiteSpace(id.Value):
+                return new CitationArguments(id.Value.Trim(), null, null, null);
+
+            case ObjectValue obj:
+            {
+                var id = obj.Properties.TryGetValue("id", out var idValue)
+                    ? BuiltinActions.AsString(idValue).Trim()
+                    : obj.Properties.TryGetValue("name", out var nameValue)
+                        ? BuiltinActions.AsString(nameValue).Trim()
+                        : string.Empty;
+
+                if (id.Length == 0)
+                {
+                    context.Diagnostics.Warning(
+                        "CITE: поле id обязательно.",
+                        context.CurrentPosition,
+                        null,
+                        context.CurrentLength,
+                        "docsrc.cite-id");
+                    return null;
+                }
+
+                foreach (var key in obj.Properties.Keys)
+                {
+                    if (key is not ("id" or "name" or "page" or "figure" or "table"))
+                    {
+                        context.Diagnostics.Warning(
+                            $"CITE: неизвестное поле «{key}».",
+                            context.CurrentPosition,
+                            null,
+                            context.CurrentLength,
+                            "docsrc.cite-field");
+                    }
+                }
+
+                return new CitationArguments(
+                    id,
+                    ReadCitationOption(obj, "page"),
+                    ReadCitationOption(obj, "figure"),
+                    ReadCitationOption(obj, "table"));
+            }
+
+            default:
+                context.Diagnostics.Warning(
+                    "CITE ожидает строку id или объект { id, page, figure, table }.",
+                    context.CurrentPosition,
+                    null,
+                    context.CurrentLength,
+                    "docsrc.cite-argument");
+                return null;
+        }
+    }
+
+    private static string? ReadCitationOption(ObjectValue obj, string key) =>
+        obj.Properties.TryGetValue(key, out var value)
+            ? BuiltinActions.AsString(value).Trim()
+            : null;
+
+    private sealed record CitationArguments(
+        string Id,
+        string? Page,
+        string? Figure,
+        string? Table);
+
+    [Directive("BIBLIO", "[]")]
+    [Directive("BIBLIO", "\"string\"")]
+    [Directive("BIBLIO", "{\"header\": \"string\"}")]
+    [Directive("BIBLIO", "{\"sources_path\": \"string\"}")]
+    [Directive("BIBLIO", "{\"sources_path\": \"string\", \"header\": \"string\"}")]
+    public static void Bibliography(BuilderContext context, DataValue argument)
+    {
+        string? sourcesPath = null;
+        string? header = null;
+
+        if (argument is StringValue pathValue)
+        {
+            sourcesPath = pathValue.Value;
+        }
+        else if (argument is ObjectValue obj)
+        {
+            foreach (var key in obj.Properties.Keys)
+            {
+                if (key is not ("sources_path" or "header"))
+                {
+                    context.Diagnostics.Warning(
+                        $"BIBLIO: неизвестное поле «{key}».",
+                        context.CurrentPosition,
+                        null,
+                        context.CurrentLength,
+                        "docsrc.biblio-field");
+                }
+            }
+
+            if (obj.Properties.TryGetValue("sources_path", out var path))
+            {
+                sourcesPath = BuiltinActions.AsString(path);
+            }
+            if (obj.Properties.TryGetValue("header", out var headerValue))
+            {
+                header = BuiltinActions.AsString(headerValue);
+            }
+        }
+
+        if (context.BibliographyEmitted)
+        {
+            context.Diagnostics.Warning(
+                "BIBLIO: список уже выведен; повторная директива пропущена.",
+                context.CurrentPosition,
+                null,
+                context.CurrentLength,
+                "docsrc.biblio-duplicate");
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(sourcesPath))
+        {
+            var full = context.ResolvePath(sourcesPath);
+            if (!context.FileExists(full))
+            {
+                context.Diagnostics.Warning(
+                    $"BIBLIO: файл источников не найден: {full}",
+                    context.CurrentPosition,
+                    null,
+                    context.CurrentLength,
+                    "docsrc.biblio-path");
+                return;
+            }
+
+            var blocksBefore = context.Document.Blocks.Count;
+            try
+            {
+                context.EvaluateInclude(full);
+            }
+            catch (InvalidOperationException ex)
+            {
+                context.Diagnostics.Warning(
+                    $"BIBLIO: не удалось загрузить источники: {ex.Message}",
+                    context.CurrentPosition,
+                    null,
+                    context.CurrentLength,
+                    "docsrc.biblio-path");
+                return;
+            }
+
+            if (context.Document.Blocks.Count != blocksBefore)
+            {
+                context.Diagnostics.Warning(
+                    "BIBLIO: файл sources_path должен содержать только @SOURCE.",
+                    context.CurrentPosition,
+                    null,
+                    context.CurrentLength,
+                    "docsrc.biblio-sources-content");
+            }
+        }
+
+        context.MarkBibliographyEmitted();
+
+        if (!context.HasCitations)
+        {
+            context.Diagnostics.Warning(
+                "BIBLIO: нет ни одной ссылки @CITE — список не выведен.",
+                context.CurrentPosition,
+                null,
+                context.CurrentLength,
+                "docsrc.biblio-empty");
+            return;
+        }
+
+        var entries = context.BuildBibliography();
+        if (entries.Count == 0)
+        {
+            context.Diagnostics.Warning(
+                "BIBLIO: все ссылки указывают на неопределённые источники — список пуст.",
+                context.CurrentPosition,
+                null,
+                context.CurrentLength,
+                "docsrc.biblio-empty");
+            return;
+        }
+
+        AddSpecialHeading(
+            context,
+            string.IsNullOrWhiteSpace(header)
+                ? "Список использованных источников"
+                : header,
+            "specialHeadingMixed");
+
+        foreach (var entry in entries)
+        {
+            context.Document.Add(new ParagraphBlock(
+                [new TextRun($"{entry.Number}. {entry.Description}")],
+                "bibliography"));
+        }
     }
 
     [Directive("IMAGE", "\"string|object\"")]

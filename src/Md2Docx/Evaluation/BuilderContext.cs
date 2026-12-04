@@ -23,6 +23,9 @@ public interface IValueEvaluator
 /// <summary>Именованная ссылка, созданная NEW_ID.</summary>
 public sealed record ReferenceId(string Type, string Value);
 
+/// <summary>Элемент готового списка использованных источников.</summary>
+public sealed record BibliographyEntry(int Number, string Id, string Description);
+
 public sealed class BuilderContext
 {
     private readonly Stack<string> _baseDirectoryOverrides = new();
@@ -37,6 +40,18 @@ public sealed class BuilderContext
     private readonly Dictionary<string, PendingReference> _deferredReferences = new(StringComparer.Ordinal);
     private readonly List<string> _deferredOrder = [];
     private int _nextDeferredReference;
+
+    private readonly Dictionary<string, SourceEntry> _sources = new(StringComparer.Ordinal);
+    private readonly List<string> _citationOrder = [];
+    private readonly Dictionary<string, int> _citationNumbers = new(StringComparer.Ordinal);
+    private readonly List<CitationRequest> _citations = [];
+    private readonly HashSet<string> _reportedUndefinedSources = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _reportedUnusedSources = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _reportedRepeatedCitations = new(StringComparer.Ordinal);
+    private int _nextCitationToken;
+    private bool _citationNumbersBuilt;
+    private bool _bibliographyEmitted;
+    private bool _citationAfterBibliography;
 
     public BuilderContext(
         ConversionOptions options,
@@ -353,11 +368,223 @@ public sealed class BuilderContext
             }
         }
 
+        ApplyTextReplacements(replacements);
+    }
+
+    private void ApplyTextReplacements(IReadOnlyDictionary<string, string> replacements)
+    {
+        if (replacements.Count == 0)
+        {
+            return;
+        }
+
         for (var index = 0; index < Document.Blocks.Count; index++)
         {
             Document.Blocks[index] = ReplaceDeferred(Document.Blocks[index], replacements);
         }
     }
+
+    public bool BibliographyEmitted => _bibliographyEmitted;
+
+    public bool HasCitations => _citationOrder.Count > 0;
+
+    public bool HasSources => _sources.Count > 0;
+
+    /// <summary>Регистрирует описание источника. Блок в документ не добавляется.</summary>
+    public void DefineSource(string id, string description)
+    {
+        if (string.IsNullOrWhiteSpace(id))
+        {
+            return;
+        }
+
+        if (_bibliographyEmitted)
+        {
+            Diagnostics.Warning(
+                $"SOURCE: источник «{id}» объявлен после @BIBLIO и не попадёт в список.",
+                CurrentPosition, null, CurrentLength, "docsrc.source-after-biblio");
+        }
+
+        if (_sources.ContainsKey(id))
+        {
+            Diagnostics.Warning(
+                $"SOURCE: источник «{id}» уже объявлен — описание перезаписано.",
+                CurrentPosition, null, CurrentLength, "docsrc.source-duplicate");
+        }
+
+        _sources[id] = new SourceEntry(id, description);
+    }
+
+    /// <summary>
+    /// Регистрирует ссылку и возвращает токен. Номер выдаётся при сборке
+    /// библиографии, когда уже известны все источники.
+    /// </summary>
+    public string CiteSource(string id, string? page, string? figure, string? table)
+    {
+        id = id.Trim();
+        if (id.Length == 0)
+        {
+            Diagnostics.Warning(
+                "CITE: пустой id источника.",
+                CurrentPosition, null, CurrentLength, "docsrc.cite-id");
+            return string.Empty;
+        }
+
+        if (_bibliographyEmitted && !_citationAfterBibliography)
+        {
+            _citationAfterBibliography = true;
+            Diagnostics.Warning(
+                $"CITE: ссылка на «{id}» идёт после @BIBLIO — список уже сформирован.",
+                CurrentPosition, null, CurrentLength, "docsrc.source-after-biblio");
+        }
+
+        if (_citationOrder.Contains(id, StringComparer.Ordinal))
+        {
+            if (_reportedRepeatedCitations.Add(id))
+            {
+                Diagnostics.Warning(
+                    $"CITE: повторная ссылка на источник «{id}»; по ГОСТ ссылка даётся при первом упоминании.",
+                    CurrentPosition, null, CurrentLength, "docsrc.source-repeated");
+            }
+        }
+        else
+        {
+            _citationOrder.Add(id);
+        }
+
+        var token = $"\uE000md2docx-cite-{_nextCitationToken++}\uE001";
+        _citations.Add(new CitationRequest(
+            token, id, page, figure, table, CurrentPosition, CurrentLength));
+        return token;
+    }
+
+    public void MarkBibliographyEmitted() => _bibliographyEmitted = true;
+
+    /// <summary>Список процитированных источников в порядке первого упоминания.</summary>
+    public IReadOnlyList<BibliographyEntry> BuildBibliography()
+    {
+        EnsureCitationNumbers();
+
+        var entries = new List<BibliographyEntry>(_citationOrder.Count);
+        foreach (var id in _citationOrder)
+        {
+            if (_sources.TryGetValue(id, out var source)
+                && _citationNumbers.TryGetValue(id, out var number))
+            {
+                entries.Add(new BibliographyEntry(number, id, source.Description));
+            }
+        }
+
+        return entries;
+    }
+
+    /// <summary>
+    /// Подставляет номера в текст после того, как загружены источники и
+    /// сформирован список. Неизвестные id дают «[?]» и warning.
+    /// </summary>
+    public void ResolveCitations()
+    {
+        EnsureCitationNumbers();
+
+        var replacements = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var citation in _citations)
+        {
+            if (_sources.ContainsKey(citation.Id))
+            {
+                if (!_citationNumbers.TryGetValue(citation.Id, out var number))
+                {
+                    // Ссылка после @BIBLIO: списка для неё уже нет, но номер
+                    // в тексте должен быть числом, а не «?».
+                    number = _citationNumbers.Values.DefaultIfEmpty(0).Max() + 1;
+                    _citationNumbers[citation.Id] = number;
+                }
+
+                replacements[citation.Token] = FormatCitation(
+                    number, citation.Page, citation.Figure, citation.Table);
+            }
+            else
+            {
+                replacements[citation.Token] = "[?]";
+                if (_reportedUndefinedSources.Add(citation.Id))
+                {
+                    Diagnostics.Warning(
+                        $"CITE: источник «{citation.Id}» не найден среди @SOURCE.",
+                        citation.Position, null, citation.Length, "docsrc.source-undefined");
+                }
+            }
+        }
+
+        ApplyTextReplacements(replacements);
+
+        if (HasCitations && !_bibliographyEmitted)
+        {
+            Diagnostics.Warning(
+                "Есть @CITE, но нет @BIBLIO: список использованных источников не выведен.",
+                SourcePosition.Start, null, 0, "docsrc.biblio-missing");
+        }
+
+        foreach (var id in _sources.Keys)
+        {
+            if (!_citationOrder.Contains(id, StringComparer.Ordinal)
+                && _reportedUnusedSources.Add(id))
+            {
+                Diagnostics.Warning(
+                    $"SOURCE: источник «{id}» не процитирован и в список не включён.",
+                    SourcePosition.Start, null, 0, "docsrc.source-unused");
+            }
+        }
+    }
+
+    private void EnsureCitationNumbers()
+    {
+        if (_citationNumbersBuilt)
+        {
+            return;
+        }
+
+        _citationNumbersBuilt = true;
+        var number = 1;
+        foreach (var id in _citationOrder)
+        {
+            if (_sources.ContainsKey(id))
+            {
+                _citationNumbers[id] = number++;
+            }
+        }
+    }
+
+    private static string FormatCitation(
+        int number,
+        string? page,
+        string? figure,
+        string? table)
+    {
+        var text = $"[{number}";
+        if (!string.IsNullOrWhiteSpace(page))
+        {
+            text += $", с. {page.Trim()}";
+        }
+        if (!string.IsNullOrWhiteSpace(figure))
+        {
+            text += $", рисунок {figure.Trim()}";
+        }
+        if (!string.IsNullOrWhiteSpace(table))
+        {
+            text += $", таблица {table.Trim()}";
+        }
+        return text + "]";
+    }
+
+    private sealed record SourceEntry(string Id, string Description);
+
+    private sealed record CitationRequest(
+        string Token,
+        string Id,
+        string? Page,
+        string? Figure,
+        string? Table,
+        SourcePosition Position,
+        int Length);
 
     private static DocumentBlock ReplaceDeferred(
         DocumentBlock block,
