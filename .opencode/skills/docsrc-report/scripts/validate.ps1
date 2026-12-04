@@ -33,7 +33,34 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+function Find-RepoCli {
+    param([string]$StartDirectory)
+
+    $directory = $StartDirectory
+    while ($directory) {
+        if (Test-Path -LiteralPath (Join-Path $directory 'Md2Docx.slnx') -PathType Leaf) {
+            foreach ($configuration in @('Debug', 'Release')) {
+                $candidate = Join-Path $directory "src/Md2Docx.Cli/bin/$configuration/net10.0/md2docx.exe"
+                if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+                    return $candidate
+                }
+            }
+        }
+
+        $parent = Split-Path -Parent $directory
+        if ($parent -eq $directory) {
+            break
+        }
+
+        $directory = $parent
+    }
+
+    return $null
+}
+
 function Resolve-Md2Docx {
+    param([string]$StartDirectory)
+
     if ($env:MD2DOCX -and (Test-Path -LiteralPath $env:MD2DOCX -PathType Leaf)) {
         return $env:MD2DOCX
     }
@@ -43,24 +70,20 @@ function Resolve-Md2Docx {
         return $command.Source
     }
 
-    # scripts/ -> docsrc-report/ -> skills/ -> .opencode/ -> repo
-    $repoRoot = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)))
-    foreach ($configuration in @('Debug', 'Release')) {
-        $candidate = Join-Path $repoRoot "src/Md2Docx.Cli/bin/$configuration/net10.0/md2docx.exe"
-        if (Test-Path -LiteralPath $candidate -PathType Leaf) {
-            return $candidate
-        }
+    $fromInput = Find-RepoCli $StartDirectory
+    if ($fromInput) {
+        return $fromInput
     }
 
-    return $null
+    return (Find-RepoCli $PSScriptRoot)
 }
 
-$input = (Resolve-Path -LiteralPath $InputPath).Path
+$inputFile = (Resolve-Path -LiteralPath $InputPath).Path
 if (-not $OutputPath) {
-    $OutputPath = [System.IO.Path]::ChangeExtension($input, '.docx')
+    $OutputPath = [System.IO.Path]::ChangeExtension($inputFile, '.docx')
 }
 
-$cli = Resolve-Md2Docx
+$cli = Resolve-Md2Docx ([System.IO.Path]::GetDirectoryName($inputFile))
 if (-not $cli) {
     Write-Error @"
 Не найден md2docx.
@@ -70,7 +93,7 @@ if (-not $cli) {
     exit 2
 }
 
-$lines = & $cli $input -o $OutputPath 2>&1
+$lines = & $cli $inputFile -o $OutputPath 2>&1
 $cliExit = $LASTEXITCODE
 $text = @($lines | ForEach-Object { [string]$_ })
 
@@ -93,7 +116,7 @@ foreach ($line in $text) {
 }
 
 Write-Host "CLI: $cli"
-Write-Host "Вход:  $input"
+Write-Host "Вход:  $inputFile"
 Write-Host "Выход: $OutputPath"
 Write-Host ""
 
