@@ -63,6 +63,7 @@ SuppressWarnings → Render
 | `list-uppercase` | пункт начинается с аббревиатуры | проверить вручную |
 | `heading-dot` | точка в конце `H1`/`H2`/`HS` | убрать точку |
 | `heading-order` | `H2` до `H1` / `H3` до `H2` | исправить порядок |
+| `appendix-type` | неверный `type` приложения | `обязательное`, `рекомендуемое` или `справочное`; строка типа не выводится |
 | `dash-usage` | ` - ` как тире или `–` без пробелов | исправить текст |
 | `dash-normalized` | сводка замен тире/NBSP | информационно; можно заглушить |
 
@@ -143,7 +144,7 @@ SuppressWarnings → Render
 
 `source-undefined`, `biblio-missing`, `reference-not-found`,
 `reference-type-mismatch`, `appendix-ref-order`, `appendix-unused`,
-`heading-order`, `table-order-column`, `list-multi-sentence`,
+`appendix-type`, `heading-order`, `table-order-column`, `list-multi-sentence`,
 `formula-latex`, `signature-mismatch`, `settings-value`, `table`,
 `source-field`, `dash-usage`.
 
