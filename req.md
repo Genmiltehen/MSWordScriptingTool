@@ -771,7 +771,7 @@ warning `docsrc.appendix-ref-order` / `docsrc.appendix-unused`.
 - Если файл `sources_path` выводит не только `@SOURCE` —
   `docsrc.biblio-sources-content`.
 
-### FORMULA "latex" / FORMULA {"latex": "string", "id": "string", "number": "string", "where": "string"}
+### FORMULA "latex" / FORMULA {"latex"|"statement": ..., "id": "string", "number": "string", "where": "string|array"}
 
 Выводит формулу в OMML. По умолчанию формула нумеруется:
 
@@ -779,7 +779,9 @@ warning `docsrc.appendix-ref-order` / `docsrc.appendix-unused`.
 - в приложении — `(А.1)`;
 - `number: "none"` убирает номер;
 - `id`/`name` регистрирует формулу для ссылок;
-- `where` выводит под формулой абзац «где …» (слово «где» добавляется автоматически).
+- `where` выводит под формулой абзац «где …»; можно передать строку или массив пар
+  `[["x", "переменная"], ["y", "функция"]]` — ядро само вставит ` – ` и `;`;
+- `statement` — альтернатива `latex`: строка с `!latex[...]` или рекурсивный объект.
 
 ```docsrc
 @FORMULA{"latex": "x^2 + y^2 = z^2", "id": "pyth"}
@@ -791,16 +793,74 @@ warning `docsrc.appendix-ref-order` / `docsrc.appendix-unused`.
 
 @FORMULA{
   "latex": "x > 0",
-  "where": "x – переменная",
+  "where": [["x", "переменная"]],
   "id": "where"
 }
+
+@FORMULA{
+  "statement": "!latex[a^2 + b^2 = c^2]",
+  "id": "statement"
+}
+
+@FORMULA{
+  "statement": {
+    "type": "equality",
+    "lhs": {"type": "var", "name": "y"},
+    "rhs": {"type": "pow", "base": "x", "pow": "!alpha"}
+  },
+  "id": "object"
+}
+```
+
+### Inline-формулы `!latex[...]`
+
+В обычном тексте `!latex[...]` вставляет формулу внутрь абзаца, без номера
+и без влияния на счётчик `@FORMULA`:
+
+```docsrc
+@TEXT"В тексте: !latex[x^2 + y^2 = z^2] и !latex[\\frac{a}{b}]."
+```
+
+Внутри `@FORMULA{"statement": "!latex[...]"}` та же запись становится
+обычной выключной формулой и получает номер.
+
+### Формулы объектом (`statement`)
+
+Вместо LaTeX можно описать формулу рекурсивным объектом. Строки без `!`
+трактуются как переменные, строки с `!` — как знаковая подстановка
+(`!alpha` → `α`, `!le` → `≤`).
+
+```docsrc
+@FORMULA{
+  "statement": {
+    "type": "equality",
+    "lhs": {"type": "var", "name": "y"},
+    "rhs": {"type": "pow", "base": "x", "pow": "!alpha"}
+  }
+}
+```
+
+Поддерживаемые типы: `var`, `text`, `num`, `symbol`, `equality`, `add`,
+`subtract`, `multiply`, `divide`, `pow`, `subscript`, `frac`, `sqrt`, `sum`,
+`integral`, `delim`, `matrix`, `func`, `group`. Вложенность произвольная.
+
+`where`-массив:
+
+```docsrc
+"where": [["x", "переменная"], ["y", "функция"], ["!alpha", "показатель"]]
+```
+
+даёт:
+
+```text
+где x – переменная; y – функция; α – показатель.
 ```
 
 Поддерживается подмножество LaTeX:
 
 - дроби `\frac{a}{b}`;
 - степени `x^2`, индексы `x_i`, комбинация `x_i^2`;
-- корни `\sqrt{x}`, `\sqrt[3]{x}`;
+- корни `\sqrt{x}` (без слота степени) и `\sqrt[3]{x}`;
 - суммы/произведения/интегралы `\sum_{i=1}^{n}`, `\prod`, `\int_{0}^{1}`;
 - скобки `\left( ... \right)`;
 - матрицы `\begin{pmatrix} a & b \\ c & d \end{pmatrix}`

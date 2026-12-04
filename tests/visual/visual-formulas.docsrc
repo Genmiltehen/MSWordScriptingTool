@@ -6,9 +6,23 @@
 
 @H2"Основные"
 
+@TEXT"В тексте: !latex[x^2 + y^2 = z^2] и !latex[\\frac{a}{b}] — это inline-формулы без номеров."
+
 @TEXT"Теорема Пифагора: %{@FORMULA_REF"pyth"}."
 
 @FORMULA{"latex": "x^2 + y^2 = z^2", "id": "pyth"}
+
+@FORMULA{"statement": "!latex[a^2 + b^2 = c^2]", "id": "statement"}
+
+@FORMULA{
+  "statement": {
+    "type": "equality",
+    "lhs": {"type": "var", "name": "y"},
+    "rhs": {"type": "pow", "base": "x", "pow": "!alpha"}
+  },
+  "id": "object",
+  "where": [["x", "переменная"], ["y", "функция"], ["!alpha", "показатель"]]
+}
 
 @FORMULA{"latex": "\\frac{a}{b} = \\sqrt{c}", "id": "frac"}
 
@@ -26,13 +40,13 @@
 
 @FORMULA{
   "latex": "x > 0",
-  "where": "x – переменная",
+  "where": [["x", "переменная"]],
   "id": "where"
 }
 
 @FORMULA"a^2 + b^2 = c^2"
 
-@TEXT"Ссылки: %{@FORMULA_REF"frac"}, %{@FORMULA_REF"sum"}, %{@FORMULA_REF"matrix"}."
+@TEXT"Ссылки: %{@FORMULA_REF"frac"}, %{@FORMULA_REF"sum"}, %{@FORMULA_REF"matrix"}, %{@FORMULA_REF"object"}."
 
 @TEXT"Через @REF: %{@REF{"type": "formula", "name": "pyth"}}."
 
