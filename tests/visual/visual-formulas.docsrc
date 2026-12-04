@@ -2,6 +2,11 @@
 // Запуск:
 //   m2docx tests/visual/visual-formulas.docsrc -o visual-formulas.docx
 
+@SILENCE_WARNING[
+  "docsrc.reference-unused",
+  "docsrc.text-outside-section"
+]
+
 @H1"Формулы"
 
 @H2"Основные"

@@ -2,6 +2,11 @@
 // Запуск: см. run.ps1 или
 //   md2docx tests/visual/visual-phase2.docsrc -o visual-phase2.docx
 
+@SILENCE_WARNING[
+  "docsrc.code-outside-appendix",
+  "docsrc.text-outside-section"
+]
+
 @H1"Списки"
 
 @OL{

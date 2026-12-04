@@ -44,6 +44,7 @@ m2docx tests/visual/visual-all.docsrc -o tests/visual/visual-all.docx
 | `visual-bibliography.docsrc` | Библиография: `@SOURCE`, `@CITE`, `@BIBLIO` с файлом источников, заголовок и список перед приложением |
 | `visual-formulas.docsrc` | Формулы: OMML, дроби, корни, суммы/интегралы, матрицы, нумерация и ссылки, формула в приложении |
 | `visual-silence-warning.docsrc` | `@SILENCE_WARNING`: скрытие `docsrc.source-unused` и `docsrc.source-repeated` |
+| `visual-validation.docsrc` | Ожидаемые предупреждения валидатора: текст вне подраздела, код вне приложения, графа «Номер по порядку», неиспользованные ссылки, два предложения в пункте |
 | `code-tabs.code` | Табы, пустые строки, отступы в листинге |
 
 ## Чек-лист
@@ -242,6 +243,19 @@ m2docx tests/visual/visual-all.docsrc -o tests/visual/visual-all.docx
 - [ ] Пустой код даёт `docsrc.silence-warning`.
 - [ ] В `visual-silence-warning.docsrc` в консоли нет `source-unused`
       и `source-repeated`.
+
+### 15. Валидация
+
+`visual-validation.docsrc` намеренно вызывает предупреждения:
+
+- [ ] `docsrc.text-outside-section` — текст под H1 без H2.
+- [ ] `docsrc.code-outside-appendix` — `@CODE`/`@LISTING` вне приложения.
+- [ ] `docsrc.table-order-column` — графа «Номер по порядку».
+- [ ] `docsrc.reference-unused` — рисунок/таблица/формула с `id`, но без ссылки.
+- [ ] `docsrc.list-multi-sentence` — два самостоятельных предложения в пункте.
+- [ ] Предупреждения исчезают, если добавить соответствующий
+      `@SILENCE_WARNING"code"`.
+- [ ] Заголовок внизу листа проверяется визуально: валидатор модели его не ловит.
 
 ## Примечание: перенос после тире
 

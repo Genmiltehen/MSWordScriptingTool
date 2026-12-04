@@ -2,7 +2,7 @@
 // В консоли не должно быть docsrc.source-unused и docsrc.source-repeated.
 
 @SILENCE_WARNING"docsrc.source-unused"
-@SILENCE_WARNING["docsrc.source-repeated"]
+@SILENCE_WARNING["docsrc.source-repeated", "docsrc.text-outside-section"]
 
 @H1"Silence warning"
 

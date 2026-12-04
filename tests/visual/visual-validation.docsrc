@@ -1,0 +1,29 @@
+// Сценарий для проверки валидатора: здесь предупреждения ожидаемы.
+// Ожидаемые коды:
+//   docsrc.text-outside-section
+//   docsrc.code-outside-appendix
+//   docsrc.table-order-column
+//   docsrc.reference-unused
+//   docsrc.list-multi-sentence
+
+@H1"Глава без подраздела"
+
+@TEXT"Текст расположен прямо под H1, без H2."
+
+@CODE"../sample.code"
+
+@TABLE{
+  "header": ["Номер по порядку", "Значение"],
+  "rows": [["1", "2"]],
+  "meta": {}
+}
+
+@FIGURE{
+  "path": "../logo.png",
+  "caption": "Рисунок без ссылки",
+  "id": "unused-figure"
+}
+
+@FORMULA{"latex": "x + y", "id": "unused-formula"}
+
+@UL["Первое предложение. Второе предложение."]

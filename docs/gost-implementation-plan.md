@@ -424,6 +424,13 @@ fallback-картинки для LibreOffice.
 `@SILENCE_WARNING["code", "..."]`. Скрывает только предупреждения, работает
 на весь документ и применяется после вычисления/валидации; ошибки остаются.
 
+**Статус 4.1:** реализованы проверки `docsrc.text-outside-section`,
+`docsrc.code-outside-appendix`, `docsrc.table-order-column`,
+`docsrc.reference-unused` и уже существующие `docsrc.source-unused`,
+`docsrc.list-multi-sentence`. Для `@APPENDIX` добавлен маркер
+`AppendixStartBlock`. «Заголовок внизу листа» остаётся визуальной проверкой:
+модель не знает разбиение на страницы. LSP и остальная полировка — дальше.
+
 ## Порядок коммитов
 
 1. Зафиксировать текущее состояние (язык, вычисление, рендер, CLI, LSP,

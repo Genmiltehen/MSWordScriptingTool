@@ -2,6 +2,8 @@
 // Ожидаем: титул и содержание без номеров; далее номера 3, 4, 5...
 // После @SECTION_BREAK номер не сбрасывается.
 
+@SILENCE_WARNING"docsrc.text-outside-section"
+
 @SETTINGS{
   "language": "ru-RU",
   "autoHyphenation": "true",

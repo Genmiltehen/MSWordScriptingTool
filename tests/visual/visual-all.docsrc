@@ -4,6 +4,11 @@
 
 @INCLUDE"../../docsrc_libs/lib.docsrc"
 
+@SILENCE_WARNING[
+  "docsrc.code-outside-appendix",
+  "docsrc.text-outside-section"
+]
+
 @SETTINGS{
   "language": "ru-RU",
   "autoHyphenation": "true",
