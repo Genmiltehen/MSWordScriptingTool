@@ -5,6 +5,7 @@
 //   docsrc.table-order-column
 //   docsrc.reference-unused
 //   docsrc.list-multi-sentence
+//   docsrc.appendix-type
 
 @H1"Глава без подраздела"
 
@@ -27,3 +28,10 @@
 @FORMULA{"latex": "x + y", "id": "unused-formula"}
 
 @UL["Первое предложение. Второе предложение."]
+
+@TEXT"См. %{@REF{"type": "appendix", "name": "bad-type"}}."
+@APPENDIX{
+  "id": "bad-type",
+  "title": "Приложение с неверным типом",
+  "type": "необязательное"
+}

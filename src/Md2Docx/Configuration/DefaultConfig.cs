@@ -1012,6 +1012,25 @@ public static class DefaultConfig
         }
 
         var type = ReadStringOption(obj, "type", string.Empty, context).Trim();
+        if (type.Length > 0)
+        {
+            var normalizedType = type.ToLowerInvariant();
+            if (normalizedType is not ("обязательное" or "рекомендуемое" or "справочное"))
+            {
+                context.Diagnostics.Warning(
+                    $"APPENDIX: неверный type «{type}»; допустимо: обязательное, рекомендуемое, справочное.",
+                    context.CurrentPosition,
+                    null,
+                    context.CurrentLength,
+                    "docsrc.appendix-type");
+                type = string.Empty;
+            }
+            else
+            {
+                type = normalizedType;
+            }
+        }
+
         var font = ReadStringOption(obj, "font", string.Empty, context).Trim();
 
         // Приложение всегда начинается с новой страницы; @BLANK не нужен.
