@@ -47,7 +47,6 @@
     "align": "center",
     "width": "90",
     "borders": "grid",
-    "rowHeight": "0.8",
     "columnNumbers": "true",
     "splitAfter": "2",
     "cantSplit": "true"
