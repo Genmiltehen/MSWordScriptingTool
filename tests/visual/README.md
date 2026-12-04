@@ -16,10 +16,18 @@ pwsh tests/visual/run.ps1
 m2docx tests/visual/visual-all.docsrc -o tests/visual/visual-all.docx
 ```
 
+Для `visual-include-doc.docsrc` сначала нужен `tests/interpolation.docx`;
+`run.ps1` собирает его автоматически. Все `.docx` — генерируемые и
+игнорируются git.
+
 Скрипт собирает решение и запускает `m2docx` из `PATH`; если `m2docx` в `PATH`
 нет, используется `src/Md2Docx.Cli/bin/Debug/net10.0/md2docx.exe`. Все
 `*.docsrc` в папке конвертируются в `*.docx`. Диагностики (включая
 `docsrc.dash-normalized`) выводятся в консоль.
+
+Перед прогоном `run.ps1` собирает `tests/interpolation.docx` из
+`tests/interpolation.docsrc`: этот файл нужен `visual-include-doc.docsrc` и
+не хранится в git. Все `.docx` в репозитории игнорируются.
 
 Открывать файлы в **Word и LibreOffice** — поведение полей и переносов
 отличается. В Word обновить поля: `Ctrl+A` → `F9`; в LibreOffice:

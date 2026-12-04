@@ -301,7 +301,7 @@ public sealed class BuilderContext
     /// </summary>
     public string DeferReference(string type, string name)
     {
-        var token = $"\uE000md2docx-ref-{_nextDeferredReference++}\uE001";
+        var token = $"\uE000{_nextDeferredReference++}\uE001";
         _deferredReferences[token] = new PendingReference(type, name, CurrentPosition, CurrentLength);
         _deferredOrder.Add(token);
         // Порядок ссылок фиксируется в момент вызова, а не в момент разрешения.
@@ -452,7 +452,7 @@ public sealed class BuilderContext
             _citationOrder.Add(id);
         }
 
-        var token = $"\uE000md2docx-cite-{_nextCitationToken++}\uE001";
+        var token = $"\uE002{_nextCitationToken++}\uE003";
         _citations.Add(new CitationRequest(
             token, id, page, figure, table, CurrentPosition, CurrentLength));
         return token;

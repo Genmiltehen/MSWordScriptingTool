@@ -90,7 +90,27 @@ public static class StyledTextParser
 
             if (markerEnd > i + 1 && markerEnd < text.Length && text[markerEnd] == '[')
             {
-                var close = text.IndexOf(']', markerEnd + 1);
+                // Внутри маркера допускаются вложенные квадратные скобки:
+                // &I[[1]] даёт курсивный текст [1], а не «[1» + «]».
+                var depth = 0;
+                var close = -1;
+                for (var j = markerEnd + 1; j < text.Length; j++)
+                {
+                    if (text[j] == '[')
+                    {
+                        depth++;
+                    }
+                    else if (text[j] == ']')
+                    {
+                        if (depth == 0)
+                        {
+                            close = j;
+                            break;
+                        }
+                        depth--;
+                    }
+                }
+
                 if (close >= 0)
                 {
                     Flush(i);
