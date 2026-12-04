@@ -1,3 +1,4 @@
+using DocumentFormat.OpenXml.Wordprocessing;
 using Md2Docx.Configuration;
 using Md2Docx.Evaluation;
 using Md2Docx.Language;
@@ -66,6 +67,30 @@ public sealed class DocsrcCompiler
         context.ResolveCitations();
         context.ValidateAppendixReferences();
         context.ValidateNamedReferences();
+        if (context.HasOpenColumns)
+        {
+            context.Diagnostics.Warning(
+                "COLUMNS: не найден @COLUMNS_END; колоночная секция закрыта в конце документа.",
+                SourcePosition.Start,
+                null,
+                0,
+                "docsrc.columns-end");
+            while (context.TryPopColumns(out var columnSection) && columnSection is not null)
+            {
+                context.Document.Add(new FinalSectionBlock(columnSection));
+            }
+        }
+
+        // @COLUMNS_END в самом конце: не оставляем пустую финальную секцию.
+        var blocks = context.Document.Blocks;
+        if (blocks.Count > 0
+            && blocks[^1] is SectionBreakBlock { Properties: { } lastProperties }
+            && lastProperties.GetFirstChild<Columns>() is not null)
+        {
+            blocks.RemoveAt(blocks.Count - 1);
+            blocks.Add(new FinalSectionBlock(lastProperties));
+        }
+
         DocumentSpacing.EnsureFormulaSpacing(context.Document);
         DocumentSpacing.MergeBlankBlocks(context.Document);
 

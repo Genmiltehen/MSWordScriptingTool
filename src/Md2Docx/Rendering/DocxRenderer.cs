@@ -144,7 +144,7 @@ public static class DocxRenderer
         return result;
     }
 
-    private static SectionProperties CreateDefaultSectionProperties() =>
+    public static SectionProperties CreateDefaultSectionProperties() =>
         new(
             new PageSize { Width = PageWidthTwips, Height = 16838 },
             new PageMargin

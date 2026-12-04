@@ -2,6 +2,7 @@ using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Wordprocessing;
 using Md2Docx.Evaluation;
 using Md2Docx.Language;
+using Md2Docx.Rendering;
 using StringValue = Md2Docx.Language.StringValue;
 
 namespace Md2Docx.Configuration;
@@ -1877,6 +1878,178 @@ public static class DefaultConfig
     // Разрыв раздела (со следующей страницы), а не просто разрыв страницы.
     [Directive("SECTION_BREAK", "[]")]
     public static void SectionBreak(BuilderContext context, DataValue argument) => context.Document.Add(new SectionBreakBlock());
+
+    [Directive("COLUMNS", "\"string\"")]
+    public static void ColumnsCount(BuilderContext context, DataValue argument)
+    {
+        var raw = BuiltinActions.AsString(argument).Trim();
+        if (!int.TryParse(raw, out var count))
+        {
+            context.Diagnostics.Warning(
+                $"COLUMNS: неверное число колонок «{raw}».",
+                context.CurrentPosition,
+                null,
+                context.CurrentLength,
+                "docsrc.columns-count");
+            return;
+        }
+
+        AddColumns(context, count, 1.25, false);
+    }
+
+    [Directive("COLUMNS", "\"object\"")]
+    public static void ColumnsObject(BuilderContext context, DataValue argument)
+    {
+        if (argument is not ObjectValue obj)
+        {
+            context.Diagnostics.Warning(
+                "COLUMNS ожидает объект { count, space, separator }.",
+                context.CurrentPosition,
+                null,
+                context.CurrentLength,
+                "docsrc.columns-argument");
+            return;
+        }
+
+        foreach (var key in obj.Properties.Keys)
+        {
+            if (key is not ("count" or "space" or "separator"))
+            {
+                context.Diagnostics.Warning(
+                    $"COLUMNS: неизвестное поле «{key}».",
+                    context.CurrentPosition,
+                    null,
+                    context.CurrentLength,
+                    "docsrc.columns-field");
+            }
+        }
+
+        var count = 2;
+        if (obj.Properties.TryGetValue("count", out var countValue))
+        {
+            var raw = BuiltinActions.AsString(countValue).Trim();
+            if (!int.TryParse(raw, out count))
+            {
+                context.Diagnostics.Warning(
+                    $"COLUMNS: неверное число колонок «{raw}».",
+                    context.CurrentPosition,
+                    null,
+                    context.CurrentLength,
+                    "docsrc.columns-count");
+                return;
+            }
+        }
+
+        var space = 1.25;
+        if (obj.Properties.TryGetValue("space", out var spaceValue))
+        {
+            var raw = BuiltinActions.AsString(spaceValue).Replace(',', '.').Trim();
+            if (!double.TryParse(
+                    raw,
+                    System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    out space)
+                || space < 0)
+            {
+                context.Diagnostics.Warning(
+                    $"COLUMNS: неверный интервал «{raw}» (ожидается сантиметры).",
+                    context.CurrentPosition,
+                    null,
+                    context.CurrentLength,
+                    "docsrc.columns-space");
+                space = 1.25;
+            }
+        }
+
+        var separator = false;
+        if (obj.Properties.TryGetValue("separator", out var separatorValue))
+        {
+            var raw = BuiltinActions.AsString(separatorValue).Trim().ToLowerInvariant();
+            if (raw is "true" or "1" or "on" or "yes") separator = true;
+            else if (raw is not ("false" or "0" or "off" or "no"))
+            {
+                context.Diagnostics.Warning(
+                    $"COLUMNS: «separator» ожидает true/false, получено «{raw}».",
+                    context.CurrentPosition,
+                    null,
+                    context.CurrentLength,
+                    "docsrc.columns-separator");
+            }
+        }
+
+        AddColumns(context, count, space, separator);
+    }
+
+    private static void AddColumns(
+        BuilderContext context,
+        int count,
+        double spaceCm,
+        bool separator)
+    {
+        if (count < 2)
+        {
+            context.Diagnostics.Warning(
+                "COLUMNS: число колонок должно быть не меньше 2.",
+                context.CurrentPosition,
+                null,
+                context.CurrentLength,
+                "docsrc.columns-count");
+            return;
+        }
+
+        if (context.HasOpenColumns)
+        {
+            context.Diagnostics.Warning(
+                "COLUMNS: вложенные колоночные секции не поддерживаются; сначала закройте @COLUMNS_END.",
+                context.CurrentPosition,
+                null,
+                context.CurrentLength,
+                "docsrc.columns-nested");
+            return;
+        }
+
+        var blocks = context.Document.Blocks;
+        if (blocks.Count > 0)
+        {
+            if (blocks[^1] is PageBreakBlock)
+            {
+                blocks.RemoveAt(blocks.Count - 1);
+            }
+
+            if (blocks.Count > 0 && blocks[^1] is not SectionBreakBlock)
+            {
+                context.Document.Add(new SectionBreakBlock());
+            }
+        }
+
+        var section = DocxRenderer.CreateDefaultSectionProperties();
+        section.PrependChild(new SectionType { Val = SectionMarkValues.Continuous });
+        section.Append(new Columns
+        {
+            ColumnCount = (short)count,
+            Space = Math.Round(spaceCm * 567).ToString(
+                System.Globalization.CultureInfo.InvariantCulture),
+            Separator = separator
+        });
+        context.PushColumns(section);
+    }
+
+    [Directive("COLUMNS_END", "[]")]
+    public static void ColumnsEnd(BuilderContext context, DataValue argument)
+    {
+        if (!context.TryPopColumns(out var section) || section is null)
+        {
+            context.Diagnostics.Warning(
+                "COLUMNS_END без открывающего @COLUMNS.",
+                context.CurrentPosition,
+                null,
+                context.CurrentLength,
+                "docsrc.columns-end");
+            return;
+        }
+
+        context.Document.Add(new SectionBreakBlock(section));
+    }
 
     [Directive("H1", "\"string\"")]
     public static void H1(BuilderContext context, DataValue argument)

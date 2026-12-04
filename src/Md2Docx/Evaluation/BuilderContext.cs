@@ -1,3 +1,4 @@
+using DocumentFormat.OpenXml.Wordprocessing;
 using Md2Docx.Configuration;
 using Md2Docx.Language;
 
@@ -89,6 +90,24 @@ public sealed class BuilderContext
     /// <summary>Коды предупреждений, скрытых @SILENCE_WARNING.</summary>
     public HashSet<string> SilencedWarnings { get; } =
         new(StringComparer.OrdinalIgnoreCase);
+
+    private readonly Stack<SectionProperties> _columnSections = new();
+
+    public bool HasOpenColumns => _columnSections.Count > 0;
+
+    public void PushColumns(SectionProperties section) => _columnSections.Push(section);
+
+    public bool TryPopColumns(out SectionProperties? section)
+    {
+        if (_columnSections.Count == 0)
+        {
+            section = null;
+            return false;
+        }
+
+        section = _columnSections.Pop();
+        return true;
+    }
 
     public List<string> Trace { get; } = [];
 
