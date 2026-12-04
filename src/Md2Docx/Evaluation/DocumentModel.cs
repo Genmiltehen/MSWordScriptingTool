@@ -197,13 +197,10 @@ public enum TableCellVAlign
     Bottom
 }
 
-/// <summary>Выравнивание таблицы по ширине текста.</summary>
-public enum TableAlignment
-{
-    Left,
-    Center,
-    Right
-}
+/// <summary>Стиль ячейки: выравнивание по горизонтали и вертикали.</summary>
+public sealed record TableCellStyle(
+    TableCellAlignment? Alignment = null,
+    TableCellVAlign? VerticalAlignment = null);
 
 /// <summary>Режим границ таблицы; null — границы из стиля.</summary>
 public enum TableBordersMode
@@ -214,8 +211,10 @@ public enum TableBordersMode
     Grid
 }
 
-/// <summary>Строка таблицы в промежуточной модели. Для continuation-ячеек текст пустой.</summary>
-public sealed record TableRowBlock(IReadOnlyList<TableCellBlock> Cells);
+/// <summary>Строка таблицы. Repeat — повторять строку на новой странице.</summary>
+public sealed record TableRowBlock(
+    IReadOnlyList<TableCellBlock> Cells,
+    bool Repeat = false);
 
 /// <summary>
 /// Ячейка таблицы. GridSpan/RowSpan уже нормализованы построителем модели:
@@ -267,7 +266,7 @@ public sealed class TableCellBlock
 /// </summary>
 public sealed record TableOptions(
     double? WidthPercent = null,
-    TableAlignment? Justification = null,
+    TableCellStyle? CellStyle = null,
     TableBordersMode? Borders = null,
     double? RowHeightCm = null,
     int SplitAfter = 0,
@@ -280,7 +279,9 @@ public sealed record TableBlock(
     IReadOnlyList<TableRowBlock> Rows,
     string? Caption = null,
     string? Number = null,
-    TableOptions? Options = null) : DocumentBlock;
+    TableOptions? Options = null,
+    IReadOnlyList<TableCellStyle?>? ColumnStyles = null,
+    int BodyStartIndex = 0) : DocumentBlock;
 
 public sealed class DocumentModel
 {

@@ -33,15 +33,15 @@
   "name": "methods",
   "header": [
     {"text": "Метод", "width": "3"},
-    {"text": "Точность", "width": "2"},
+    {"text": "Точность", "width": "2", "meta": {"align": "center"}},
     {"text": "Время", "width": "2"}
   ],
   "rows": [
-    ["Первый", {"text": "0,95", "meta": {"align": "center", "vAlign": "center"}}, "1 с"],
-    ["Второй", {"text": "0,98", "meta": {"align": "center"}}, "2 с"],
-    ["Третий", {"text": "0,99", "meta": {"align": "center"}}, "3 с"],
-    ["Четвёртый", {"text": "0,97", "meta": {"align": "center"}}, "4 с"],
-    ["Пятый", {"text": "0,96", "meta": {"align": "center"}}, "5 с"]
+    ["Первый", {"text": "0,95", "meta": {"vAlign": "center"}}, "1 с"],
+    ["Второй", "0,98", "2 с"],
+    ["Третий", "0,99", "3 с"],
+    ["Четвёртый", "0,97", "4 с"],
+    ["Пятый", "0,96", "5 с"]
   ],
   "meta": {
     "align": "center",

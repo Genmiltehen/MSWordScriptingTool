@@ -29,6 +29,9 @@ namespace Md2Docx.Configuration;
 [StyleMapping("tableHeader", "DocsrcTableHeader")]
 [StyleMapping("specialHeading", "SpecialHeading")]
 [StyleMapping("specialHeadingMixed", "SpecialHeadingMixed")]
+[StyleMapping("appendixLabel", "AppendixLabel")]
+[StyleMapping("appendixType", "AppendixType")]
+[StyleMapping("appendixTitle", "AppendixTitle")]
 [StyleMapping("tocHeading", "TOCHeading")]
 [StyleMapping("toc1", "TOC1")]
 [StyleMapping("toc2", "TOC2")]
@@ -113,6 +116,28 @@ public static class DefaultConfig
         // Особый заголовок без Caps — для «Реферат», «Список источников» и т. п.
         yield return ParagraphStyle("SpecialHeadingMixed", "О. Особое строчное", "SpecialHeading")
             .With(new StyleRunProperties(new Caps { Val = false }));
+
+        // Приложение: «Приложение А» по центру, полужирным, Caps.
+        yield return ParagraphStyle("AppendixLabel", "О. Приложение", "Heading1")
+            .With(
+                new StyleParagraphProperties(
+                    new Indentation { Left = "0", FirstLine = "0" },
+                    new Justification { Val = JustificationValues.Center }));
+
+        // Тип приложения: (обязательное) / (справочное), по центру.
+        yield return ParagraphStyle("AppendixType", "О. Тип приложения", "Normal")
+            .With(
+                new StyleParagraphProperties(
+                    new Indentation { Left = "0", FirstLine = "0" },
+                    new Justification { Val = JustificationValues.Center }));
+
+        // Название приложения: по центру, полужирным, без Caps.
+        yield return ParagraphStyle("AppendixTitle", "О. Название приложения", "Normal")
+            .With(
+                new StyleParagraphProperties(
+                    new Indentation { Left = "0", FirstLine = "0" },
+                    new Justification { Val = JustificationValues.Center }),
+                new StyleRunProperties(new Bold()));
 
         // Заголовок оглавления.
         yield return ParagraphStyle("TOCHeading", "О. Содержание", "Normal")
@@ -261,7 +286,7 @@ public static class DefaultConfig
             .With(
                 new StyleParagraphProperties(
                     new KeepNext(),
-                    new Indentation { FirstLine = "0", Left = "0" },
+                    new Indentation { FirstLine = FirstLineIndentTwips.ToString(), Left = "0" },
                     new Justification { Val = JustificationValues.Left }));
 
         // Пункт списка использованных источников: абзацный отступ 1,25 см.
@@ -884,13 +909,29 @@ public static class DefaultConfig
         NewPage(context, argument);
         var appendixLetter = context.EnterAppendix(id);
 
-        var headingText = $"ПРИЛОЖЕНИЕ {appendixLetter}\n{TextInterpolator.Expand(title, context)}";
-        var headingRuns = BuiltinActions.CreateRuns(context, headingText);
+        var labelRuns = new List<TextRun>
+        {
+            new($"Приложение {appendixLetter}")
+        };
+        var titleRuns = BuiltinActions.CreateRuns(
+            context,
+            NormalizeHeadingTitle(context, TextInterpolator.Expand(title, context)));
+        if (titleRuns.Count == 0)
+        {
+            titleRuns.Add(new TextRun(string.Empty));
+        }
+
+        var typeRuns = new List<TextRun>();
+        if (type.Length > 0)
+        {
+            typeRuns.Add(new TextRun($"({type})"));
+        }
+
         if (font is { Length: > 0 })
         {
             if (int.TryParse(font, out var points) && points is >= 6 and <= 72)
             {
-                foreach (var run in headingRuns)
+                foreach (var run in labelRuns.Concat(titleRuns).Concat(typeRuns))
                 {
                     run.FontSizePoints = points;
                 }
@@ -905,14 +946,16 @@ public static class DefaultConfig
                     "docsrc.appendix-font");
             }
         }
-        context.Document.Add(new ParagraphBlock(headingRuns, "heading1"));
 
-        if (type.Length > 0)
+        context.Document.Add(new ParagraphBlock(labelRuns, "appendixLabel"));
+        if (typeRuns.Count > 0)
         {
-            context.Document.Add(new ParagraphBlock(
-                BuiltinActions.CreateRuns(context, $"({type})"),
-                "title"));
+            context.Document.Add(new ParagraphBlock(typeRuns, "appendixType"));
         }
+
+        AddBlank(context);
+        context.Document.Add(new ParagraphBlock(titleRuns, "appendixTitle"));
+        AddBlank(context);
     }
 
     [Directive("APPENDIX_SECTION", "[]")]

@@ -1537,17 +1537,10 @@ public static class DocxRenderer
         {
             var options = block.Options ?? new TableOptions();
 
-            // Ведущие строки-заголовки (номера граф + шапка) повторяются в каждой части.
-            var headerCount = 0;
-            while (headerCount < block.Rows.Count
-                   && block.Rows[headerCount].Cells.Count > 0
-                   && block.Rows[headerCount].Cells[0].IsHeader)
-            {
-                headerCount++;
-            }
-
-            var headerRows = block.Rows.Take(headerCount).ToList();
-            var dataRows = block.Rows.Skip(headerCount).ToList();
+            var bodyStart = Math.Clamp(block.BodyStartIndex, 0, block.Rows.Count);
+            var introRows = block.Rows.Take(bodyStart).ToList();
+            var repeatRows = introRows.Where(row => row.Repeat).ToList();
+            var dataRows = block.Rows.Skip(bodyStart).ToList();
 
             if (options.SplitAfter <= 0 || dataRows.Count <= options.SplitAfter)
             {
@@ -1555,7 +1548,12 @@ public static class DocxRenderer
                 {
                     AppendTableCaption(block, "Таблица");
                 }
-                AppendTable(block.StyleKey, block.ColumnWidthPercent, block.Rows, options);
+                AppendTable(
+                    block.StyleKey,
+                    block.ColumnWidthPercent,
+                    block.Rows,
+                    options,
+                    block.ColumnStyles);
                 return;
             }
 
@@ -1577,10 +1575,18 @@ public static class DocxRenderer
                     AppendTableCaption(block, prefix);
                 }
 
-                var rows = new List<TableRowBlock>(headerRows.Count + chunks[index].Count);
-                rows.AddRange(headerRows);
+                // Первая часть: шапка (+ номера граф). Продолжение: только
+                // строки, помеченные Repeat (обычно ряд номеров граф).
+                var prefixRows = index == 0 ? introRows : repeatRows;
+                var rows = new List<TableRowBlock>(prefixRows.Count + chunks[index].Count);
+                rows.AddRange(prefixRows);
                 rows.AddRange(chunks[index]);
-                AppendTable(block.StyleKey, block.ColumnWidthPercent, rows, options);
+                AppendTable(
+                    block.StyleKey,
+                    block.ColumnWidthPercent,
+                    rows,
+                    options,
+                    block.ColumnStyles);
 
                 if (index < chunks.Count - 1)
                 {
@@ -1604,7 +1610,8 @@ public static class DocxRenderer
             string? styleKey,
             IReadOnlyList<int> columnWidthPercent,
             IReadOnlyList<TableRowBlock> rows,
-            TableOptions options)
+            TableOptions options,
+            IReadOnlyList<TableCellStyle?>? columnStyles)
         {
             var table = new Table();
 
@@ -1623,19 +1630,6 @@ public static class DocxRenderer
                 Type = TableWidthUnitValues.Pct,
                 Width = widthPercent.ToString(System.Globalization.CultureInfo.InvariantCulture)
             });
-
-            if (options.Justification is { } justification)
-            {
-                tableProperties.Append(new TableJustification
-                {
-                    Val = justification switch
-                    {
-                        TableAlignment.Center => TableRowAlignmentValues.Center,
-                        TableAlignment.Right => TableRowAlignmentValues.Right,
-                        _ => TableRowAlignmentValues.Left
-                    }
-                });
-            }
 
             if (options.Borders is { } borders)
             {
@@ -1658,7 +1652,7 @@ public static class DocxRenderer
                 var tableRow = new TableRow();
                 TableRowProperties? rowProperties = null;
 
-                if (row.Cells.Count > 0 && row.Cells[0].IsHeader)
+                if (row.Repeat)
                 {
                     rowProperties ??= new TableRowProperties();
                     rowProperties.Append(new TableHeader());
@@ -1690,6 +1684,23 @@ public static class DocxRenderer
                 var column = 0;
                 foreach (var cell in row.Cells)
                 {
+                    var columnStyle = columnStyles is not null && column < columnStyles.Count
+                        ? columnStyles[column]
+                        : null;
+                    var alignment = cell.Alignment
+                        ?? columnStyle?.Alignment
+                        ?? options.CellStyle?.Alignment;
+                    var vertical = cell.VerticalAlignment
+                        ?? columnStyle?.VerticalAlignment
+                        ?? options.CellStyle?.VerticalAlignment;
+
+                    // Шапка по умолчанию центрируется, если стиль не задан явно.
+                    if (cell.IsHeader)
+                    {
+                        alignment ??= TableCellAlignment.Center;
+                        vertical ??= TableCellVAlign.Center;
+                    }
+
                     var width = 0;
                     for (var i = column; i < Math.Min(column + cell.ColumnSpan, widths.Count); i++)
                     {
@@ -1715,11 +1726,11 @@ public static class DocxRenderer
                     {
                         cellProperties.Append(new VerticalMerge { Val = MergedCellValues.Restart });
                     }
-                    if (cell.VerticalAlignment is { } vertical)
+                    if (vertical is { } verticalAlignment)
                     {
                         cellProperties.Append(new TableCellVerticalAlignment
                         {
-                            Val = vertical switch
+                            Val = verticalAlignment switch
                             {
                                 TableCellVAlign.Top => TableVerticalAlignmentValues.Top,
                                 TableCellVAlign.Bottom => TableVerticalAlignmentValues.Bottom,
@@ -1730,10 +1741,10 @@ public static class DocxRenderer
                     tableCell.Append(cellProperties);
 
                     var paragraph = NewParagraph(cell.IsHeader ? "tableHeader" : "tableCell");
-                    if (cell.Alignment is { } alignment)
+                    if (alignment is { } cellAlignment)
                     {
                         paragraph.GetFirstChild<ParagraphProperties>()!.Append(
-                            new Justification { Val = alignment switch
+                            new Justification { Val = cellAlignment switch
                             {
                                 TableCellAlignment.Left => JustificationValues.Left,
                                 TableCellAlignment.Center => JustificationValues.Center,
