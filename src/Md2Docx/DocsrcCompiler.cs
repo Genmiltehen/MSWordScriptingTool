@@ -65,6 +65,7 @@ public sealed class DocsrcCompiler
         context.ResolveDeferredReferences();
         context.ResolveCitations();
         context.ValidateAppendixReferences();
+        context.ValidateNamedReferences();
         DocumentSpacing.EnsureFormulaSpacing(context.Document);
         DocumentSpacing.MergeBlankBlocks(context.Document);
 

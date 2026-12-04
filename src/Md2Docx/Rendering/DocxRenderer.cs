@@ -297,6 +297,9 @@ public static class DocxRenderer
                 case FinalSectionBlock finalSection:
                     FinalSectionProperties = (SectionProperties)finalSection.Properties.CloneNode(true);
                     break;
+                case AppendixStartBlock:
+                    // Маркер валидации, в DOCX ничего не выводит.
+                    break;
                 case TableBlock table:
                     WriteTable(table);
                     break;

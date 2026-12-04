@@ -180,6 +180,9 @@ public sealed record SectionBreakBlock(SectionProperties? Properties = null) : D
 /// <summary>Финальная sectPr документа; должна идти последней.</summary>
 public sealed record FinalSectionBlock(SectionProperties Properties) : DocumentBlock;
 
+/// <summary>Маркер начала приложения для валидации блоков.</summary>
+public sealed record AppendixStartBlock(string Letter) : DocumentBlock;
+
 /// <summary>Заголовок «СОДЕРЖАНИЕ» и поле TOC для обновления в Word.</summary>
 public sealed record TableOfContentsBlock(string Title) : DocumentBlock;
 

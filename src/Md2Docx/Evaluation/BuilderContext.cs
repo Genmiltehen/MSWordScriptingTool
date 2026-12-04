@@ -21,7 +21,11 @@ public interface IValueEvaluator
 }
 
 /// <summary>Именованная ссылка, созданная NEW_ID.</summary>
-public sealed record ReferenceId(string Type, string Value);
+public sealed record ReferenceId(
+    string Type,
+    string Value,
+    SourcePosition? Position = null,
+    int Length = 0);
 
 /// <summary>Элемент готового списка использованных источников.</summary>
 public sealed record BibliographyEntry(int Number, string Id, string Description);
@@ -32,6 +36,7 @@ public sealed class BuilderContext
     private readonly Stack<string> _sourceDirectories = new();
     private readonly Dictionary<string, int> _referenceCounters = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ReferenceId> _namedReferences = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _usedReferences = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _appendixByName = new(StringComparer.Ordinal);
     private readonly HashSet<string> _appendixLetters = new(StringComparer.Ordinal);
     private readonly List<string> _appendixOrder = [];
@@ -166,7 +171,8 @@ public sealed class BuilderContext
             }
 
             _appendixByName[id] = letter;
-            _namedReferences[id] = new ReferenceId("appendix", letter);
+            _namedReferences[id] = new ReferenceId(
+                "appendix", letter, CurrentPosition, CurrentLength);
         }
 
         return letter;
@@ -272,6 +278,40 @@ public sealed class BuilderContext
         }
     }
 
+    /// <summary>
+    /// Предупреждает о рисунках, таблицах и формулах с именем, на которые
+    /// не было ни одной ссылки @REF_ID/@REF.
+    /// </summary>
+    public void ValidateNamedReferences()
+    {
+        foreach (var pair in _namedReferences)
+        {
+            if (_usedReferences.Contains(pair.Key))
+            {
+                continue;
+            }
+
+            var noun = pair.Value.Type switch
+            {
+                "image" => "Рисунок",
+                "table" => "Таблица",
+                "formula" => "Формула",
+                _ => null
+            };
+            if (noun is null)
+            {
+                continue;
+            }
+
+            Diagnostics.Warning(
+                $"{noun} «{pair.Key}» ({pair.Value.Value}) не упомянут в тексте.",
+                pair.Value.Position ?? SourcePosition.Start,
+                null,
+                pair.Value.Length,
+                "docsrc.reference-unused");
+        }
+    }
+
     private static string? ExtractAppendixLetter(string value)
     {
         if (value.Length == 1 && AppendixAlphabet.Contains(value, StringComparer.Ordinal))
@@ -336,6 +376,7 @@ public sealed class BuilderContext
 
         // Ссылка на приложение или объект внутри него (А.1, Б.2, …) участвует
         // в проверке алфавитного порядка ссылок.
+        _usedReferences.Add(name);
         NoteAppendixReference(reference.Value);
         id = reference.Value;
         return true;
@@ -361,6 +402,7 @@ public sealed class BuilderContext
                         $"Тип ссылки «{pending.Name}» — «{reference.Type}», а не «{pending.Type}». Использовано сохранённое значение.",
                         pending.Position, null, pending.Length, "docsrc.reference-type-mismatch");
                 }
+                _usedReferences.Add(pending.Name);
                 replacements[token] = reference.Value;
             }
             else
@@ -770,7 +812,8 @@ public sealed class BuilderContext
                     $"Ссылка с именем «{name}» уже зарегистрирована — значение перезаписано на {id}.",
                     CurrentPosition, null, CurrentLength, "docsrc.reference-duplicate");
             }
-            _namedReferences[name] = new ReferenceId(type, id);
+            _namedReferences[name] = new ReferenceId(
+                type, id, CurrentPosition, CurrentLength);
         }
 
         return id;
@@ -804,6 +847,7 @@ public sealed class BuilderContext
 
         // Ссылка на приложение или объект внутри него (А.1, Б.2, …) участвует
         // в проверке алфавитного порядка ссылок.
+        _usedReferences.Add(name);
         NoteAppendixReference(reference.Value);
         return reference.Value;
     }

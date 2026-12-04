@@ -1016,6 +1016,7 @@ public static class DefaultConfig
         // Приложение всегда начинается с новой страницы; @BLANK не нужен.
         NewPage(context, argument);
         var appendixLetter = context.EnterAppendix(id);
+        context.Document.Add(new AppendixStartBlock(appendixLetter));
 
         var labelRuns = new List<TextRun>
         {

@@ -33,30 +33,69 @@ public static class DocumentValidator
         string? sourceName = null,
         bool normalizeDashes = true)
     {
-        if (!normalizeDashes)
-        {
-            return;
-        }
-
         var summary = new DashSummary();
+
+        var inAppendix = false;
+        var inChapter = false;
+        var chapterHasSubsection = true;
+        var chapterWarned = false;
+        var chapterTitle = string.Empty;
 
         for (var i = 0; i < document.Blocks.Count; i++)
         {
             switch (document.Blocks[i])
             {
+                case AppendixStartBlock:
+                    inAppendix = true;
+                    inChapter = false;
+                    chapterTitle = string.Empty;
+                    break;
+
                 case ParagraphBlock paragraph:
-                    NormalizeRuns(paragraph.Runs, diagnostics, sourceName, summary);
-                    if (paragraph.Inlines is not null)
+                    UpdateChapterState(
+                        paragraph,
+                        ref inAppendix,
+                        ref inChapter,
+                        ref chapterHasSubsection,
+                        ref chapterWarned,
+                        ref chapterTitle);
+
+                    if (normalizeDashes)
                     {
-                        NormalizeRuns(
-                            paragraph.Inlines.OfType<TextRun>().ToList(),
-                            diagnostics,
+                        NormalizeRuns(paragraph.Runs, diagnostics, sourceName, summary);
+                        if (paragraph.Inlines is not null)
+                        {
+                            NormalizeRuns(
+                                paragraph.Inlines.OfType<TextRun>().ToList(),
+                                diagnostics,
+                                sourceName,
+                                summary);
+                        }
+                    }
+
+                    if (inChapter
+                        && !chapterHasSubsection
+                        && !chapterWarned
+                        && !IsExemptChapter(chapterTitle)
+                        && paragraph.StyleKey is null or "body"
+                        && !IsBlank(paragraph))
+                    {
+                        chapterWarned = true;
+                        diagnostics.Warning(
+                            $"Текст расположен вне подраздела: после H1 «{chapterTitle}» нет H2.",
+                            SourcePosition.Start,
                             sourceName,
-                            summary);
+                            0,
+                            "docsrc.text-outside-section");
                     }
                     break;
 
                 case ListBlock list:
+                    if (!normalizeDashes)
+                    {
+                        break;
+                    }
+
                     {
                         var items = new List<ListItem>(list.Items.Count);
                         var changed = false;
@@ -95,31 +134,161 @@ public static class DocumentValidator
                     }
 
                 case TableBlock table:
-                    foreach (var row in table.Rows)
+                    if (normalizeDashes)
                     {
-                        foreach (var cell in row.Cells)
+                        foreach (var row in table.Rows)
                         {
-                            NormalizeRuns(cell.Runs, diagnostics, sourceName, summary);
+                            foreach (var cell in row.Cells)
+                            {
+                                NormalizeRuns(cell.Runs, diagnostics, sourceName, summary);
+                            }
                         }
                     }
 
+                    ValidateTableHeader(table, diagnostics, sourceName);
+                    break;
+
+                case CodeBlock when !inAppendix:
+                    diagnostics.Warning(
+                        "Блок кода расположен вне приложения.",
+                        SourcePosition.Start,
+                        sourceName,
+                        0,
+                        "docsrc.code-outside-appendix");
                     break;
 
                 case FormulaBlock formula when formula.Where is not null:
-                {
-                    var normalized = NormalizeText(formula.Where, out var report);
-                    EmitUsage(report, diagnostics, sourceName, SourcePosition.Start);
-                    summary.Merge(report);
-                    if (normalized != formula.Where)
+                    if (!normalizeDashes)
                     {
-                        document.Blocks[i] = formula with { Where = normalized };
+                        break;
                     }
-                    break;
-                }
+
+                    {
+                        var normalized = NormalizeText(formula.Where, out var report);
+                        EmitUsage(report, diagnostics, sourceName, SourcePosition.Start);
+                        summary.Merge(report);
+                        if (normalized != formula.Where)
+                        {
+                            document.Blocks[i] = formula with { Where = normalized };
+                        }
+                        break;
+                    }
             }
         }
 
-        summary.Emit(diagnostics, sourceName);
+        if (normalizeDashes)
+        {
+            summary.Emit(diagnostics, sourceName);
+        }
+    }
+
+    private static void UpdateChapterState(
+        ParagraphBlock paragraph,
+        ref bool inAppendix,
+        ref bool inChapter,
+        ref bool chapterHasSubsection,
+        ref bool chapterWarned,
+        ref string chapterTitle)
+    {
+        switch (paragraph.StyleKey)
+        {
+            case "heading1":
+                inAppendix = false;
+                inChapter = true;
+                chapterHasSubsection = false;
+                chapterWarned = false;
+                chapterTitle = StripChapterNumber(GetParagraphText(paragraph));
+                break;
+
+            case "heading2":
+                chapterHasSubsection = true;
+                break;
+
+            case "specialHeading":
+            case "specialHeadingMixed":
+            case "appendixLabel":
+            case "appendixType":
+            case "appendixTitle":
+            case "tocHeading":
+                inChapter = false;
+                chapterTitle = string.Empty;
+                break;
+        }
+    }
+
+    private static string StripChapterNumber(string title) =>
+        Regex.Replace(title.Trim(), @"^\s*\d+(?:\.\d+)*\s*", string.Empty).Trim();
+
+    private static bool IsExemptChapter(string title)
+    {
+        var normalized = title
+            .Trim()
+            .TrimEnd('.', ':')
+            .ToLowerInvariant();
+
+        return normalized is
+            "введение" or
+            "заключение" or
+            "реферат" or
+            "содержание" or
+            "список источников" or
+            "список использованных источников" or
+            "перечень условных обозначений и сокращений" or
+            "приложения" or
+            "приложение";
+    }
+
+    private static bool IsBlank(ParagraphBlock paragraph) =>
+        paragraph.Runs.Count == 0
+        && (paragraph.Inlines is null || paragraph.Inlines.Count == 0);
+
+    private static string GetParagraphText(ParagraphBlock paragraph)
+    {
+        var text = string.Concat(paragraph.Runs.Select(run => run.Text));
+        if (paragraph.Inlines is not null)
+        {
+            text += string.Concat(paragraph.Inlines.OfType<TextRun>().Select(run => run.Text));
+        }
+        return text.Trim();
+    }
+
+    private static void ValidateTableHeader(
+        TableBlock table,
+        DiagnosticBag diagnostics,
+        string? sourceName)
+    {
+        if (table.Rows.Count == 0)
+        {
+            return;
+        }
+
+        var header = string.Join(
+            " ",
+            table.Rows[0].Cells.Select(GetCellText))
+            .Trim()
+            .ToLowerInvariant();
+
+        if (header.Contains("номер по порядку", StringComparison.Ordinal)
+            || header.Contains("№ п/п", StringComparison.Ordinal)
+            || header.Contains("номер п/п", StringComparison.Ordinal))
+        {
+            diagnostics.Warning(
+                "В таблице есть графа «Номер по порядку»; по ГОСТ она не нужна.",
+                SourcePosition.Start,
+                sourceName,
+                0,
+                "docsrc.table-order-column");
+        }
+    }
+
+    private static string GetCellText(TableCellBlock cell)
+    {
+        var text = string.Concat(cell.Runs.Select(run => run.Text));
+        if (cell.Inlines is not null)
+        {
+            text += string.Concat(cell.Inlines.OfType<TextRun>().Select(run => run.Text));
+        }
+        return text;
     }
 
     private static void NormalizeRuns(
