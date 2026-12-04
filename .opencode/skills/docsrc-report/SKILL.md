@@ -44,7 +44,8 @@ description: Creates and edits .docsrc reports for the Md2Docx converter — Г�
 
 1. Собери входные данные: дисциплина, тема, номер, вариант, студент,
    преподаватель, цель, задание, структура, файлы кода, рисунки,
-   таблицы, источники, приложения.
+   таблицы, источники, приложения. Проверь папку проекта: есть ли готовый
+   титульный `.docx` и как разложены картинки.
 2. Определи профиль по таблице выше и открой соответствующий reference.
 3. Перед вызовом `#`-макросов прочитай `docsrc_libs/lib.docsrc`.
 4. Сгенерируй `.docsrc` по каркасу профиля.
@@ -55,15 +56,49 @@ description: Creates and edits .docsrc reports for the Md2Docx converter — Г�
 
 Не перезаписывай готовый `.docx` пользователя без разрешения.
 
+## Файловая структура курсовой
+
+Курсовую собирай из отдельных файлов:
+
+```text
+<root>/
+├── report.docsrc                 # сборка
+├── ТИТУЛЬНЫЙ_ЛИСТ.docx           # если есть — приоритетный титул
+├── 00-introduction.docsrc
+├── 01-chapter-1.docsrc
+├── 02-chapter-2.docsrc
+├── 03-conclusion.docsrc
+├── 99-appendix.docsrc
+├── sources.docsrc
+├── pictures/Chapter1/UIDetailed1.png
+└── src/Program.cs
+```
+
+- **Титул:** если в папке есть `ТИТУЛЬНЫЙ_ЛИСТ.docx` (или `Титульный
+  лист.docx`, `title.docx`, `ТИТУЛ.docx`) — он приоритетнее любого
+  сгенерированного титула и вставляется через `@INCLUDE_DOC`.
+- **Картинки:** `pictures/Chapter<N>/` по номеру `@H1`, не плоским
+  списком в `pictures/` или `picture/`. Имена короткие и смысловые:
+  `UIDetailed1.png`, `LoginFlow.png`; не `1_1.png` и не
+  `Figure_that_shows_User_Interface_In_Details.png`.
+- **Разделы:** каждый смысловой раздел — отдельный `.docsrc`,
+  собирается в `report.docsrc` через `@INCLUDE`. Однострочные блоки
+  (`@BIBLIO`, `@APPENDIX` без содержимого) не выделяй.
+- `lib.docsrc` подключается один раз в `report.docsrc`.
+- Пути внутри раздела считаются от файла раздела; при папке `sections/`
+  используй `../pictures/...`.
+
+Подробно — `references/coursework-structure.md`.
+
 ## Быстрый старт: курсовая
 
 ```docsrc
 @INCLUDE"docsrc_libs/lib.docsrc"
 @SETTINGS{"language": "ru-RU", "autoHyphenation": "true"}
 
-// Титул: @INCLUDE_DOC с бланком .docx (+ replace) или coursework-title.docsrc.
+// Титул: готовый файл из папки проекта имеет приоритет.
 // #TITLE — только лабораторный бланк, для курсовой не подходит.
-@INCLUDE_DOC"title.docx"
+@INCLUDE_DOC"ТИТУЛЬНЫЙ_ЛИСТ.docx"
 
 @TOC"СОДЕРЖАНИЕ"
 @PAGE_NUMBER{"first_page": "1", "skip_first": "2"}
@@ -156,6 +191,11 @@ description: Creates and edits .docsrc reports for the Md2Docx converter — Г�
 | 16 | `@SUBHEAD` уже содержит `@BLANK` до/после; вокруг не добавлять. В курсовой вместо него — `@H2`. |
 | 17 | `@JOIN`, `@CAT`, `@PARSE_CODE`, `#CODEFILES`, `@UL["..."]` — legacy; в новых отчётах не использовать. |
 | 18 | `@SILENCE_WARNING` скрывает только `warning` с кодом и не работает для предупреждений рендера. Ошибки не скрывает. |
+| 19 | Готовый титульный `.docx` в папке проекта (`ТИТУЛЬНЫЙ_ЛИСТ.docx`, `title.docx`, …) приоритетнее любого сгенерированного титула: вставляй через `@INCLUDE_DOC`. |
+| 20 | Картинки — `pictures/Chapter<N>/` по номеру главы, не плоским списком в `pictures/` или `picture/`. |
+| 21 | Имена картинок — короткие и смысловые: `UIDetailed1.png`, `LoginFlow.png`; не `1_1.png` и не длинная фраза. |
+| 22 | Курсовую разбивай на файлы разделов и собирай через `@INCLUDE`; однострочные блоки (`@BIBLIO`) оставляй в `report.docsrc`. |
+| 23 | Пути внутри файла раздела считаются от этого файла; при `sections/` используй `../pictures/...`. |
 
 ## Выбор директивы
 
@@ -209,5 +249,6 @@ md2docx report.docsrc -o report.docx
 | `references/validation-and-diagnostics.md` | Коды, лечение, `@SILENCE_WARNING` |
 | `references/library-macros.md` | Каталог `lib.docsrc`, legacy |
 | `references/troubleshooting.md` | Симптом → причина → исправление |
-| `templates/` | Готовые каркасы |
+| `templates/coursework-split/` | Курсовая, разбитая по файлам (рекомендуется) |
+| `templates/` | Остальные готовые каркасы |
 | `scripts/validate.ps1` | Конвертация + группировка warning'ов |

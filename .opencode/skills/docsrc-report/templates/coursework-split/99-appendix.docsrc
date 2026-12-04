@@ -1,0 +1,6 @@
+@APPENDIX{"id": "listings", "title": "Листинги программы", "type": "обязательное"}
+@LISTING{
+  "path": "src/<файл>.cs",
+  "caption": "<подпись листинга>",
+  "numbers": "true"
+}

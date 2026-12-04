@@ -2,7 +2,88 @@
 
 > Профиль `coursework`. Для лабораторной — `lab-report.md`.
 
-## Полный каркас
+## Файловая структура
+
+Курсовую собирай из отдельных файлов, а не в одном `.docsrc`.
+
+```text
+<root>/
+├── report.docsrc                 # единственная точка сборки
+├── ТИТУЛЬНЫЙ_ЛИСТ.docx           # если есть — приоритетный титул
+├── 00-introduction.docsrc
+├── 01-chapter-1.docsrc
+├── 02-chapter-2.docsrc
+├── 03-conclusion.docsrc
+├── 99-appendix.docsrc
+├── sources.docsrc
+├── pictures/
+│   ├── Chapter1/
+│   │   ├── UIDetailed1.png
+│   │   └── LoginFlow.png
+│   └── Chapter2/
+│       └── DBStructure.png
+└── src/
+    └── Program.cs
+```
+
+Правила:
+
+- Каждый смысловой раздел — отдельный `.docsrc`.
+- `report.docsrc` — единственная точка сборки: `lib.docsrc`, `@SETTINGS`,
+  титул, `@TOC`, `@PAGE_NUMBER`, затем `@INCLUDE` разделов.
+- Однострочные блоки (`@BIBLIO`, `@APPENDIX` без содержимого) в отдельные
+  файлы не выделяй — оставляй в `report.docsrc`.
+- `lib.docsrc` подключается один раз в `report.docsrc`; в разделах его
+  повторно не подключай.
+- Внутри раздела пути считаются от файла раздела. Если разделы лежат в
+  подпапке `sections/`, пиши `../pictures/...` и `../src/...`.
+  Проще держать разделы в корне проекта — тогда пути без `../`.
+- `@INCLUDE` — для `.docsrc`; `@INCLUDE_DOC` — только для `.docx`.
+
+### Приоритет титульного листа
+
+Перед генерацией проверь папку проекта. Если там есть файл вида
+`ТИТУЛЬНЫЙ_ЛИСТ.docx`, `Титульный лист.docx`, `title.docx`, `ТИТУЛ.docx`
+(регистр не важен) — он **приоритетнее** любого сгенерированного титула
+и вставляется через `@INCLUDE_DOC`.
+
+```docsrc
+@INCLUDE_DOC"ТИТУЛЬНЫЙ_ЛИСТ.docx"
+```
+
+- Если в бланке есть плейсхолдеры — используй `replace`.
+- Если титульного `.docx` нет — только тогда `coursework-title.docsrc`.
+- `#TITLE` — лабораторный бланк, для курсовой не использовать.
+
+### Картинки по главам
+
+```text
+pictures/
+├── Chapter1/
+│   ├── UIDetailed1.png
+│   └── LoginFlow.png
+├── Chapter2/
+│   └── DBStructure.png
+└── AppendixA/            # если нужны рисунки приложений
+    └── AlgorithmScheme.png
+```
+
+- Папка на главу: `pictures/Chapter<N>/`, где `N` — номер `@H1`.
+- Не складывай всё в `pictures/` или `picture/` плоским списком.
+- Расширения — строчными: `.png`, `.jpg`, `.jpeg`, `.webp`, `.svg`.
+- Имя должно объяснять назначение без просмотра места вставки, но быть
+  коротким: 2–4 слова, латиница, без пробелов.
+
+| Плохо | Почему | Хорошо |
+|---|---|---|
+| `1_1.png` | ничего не говорит | `UIDetailed1.png` |
+| `Figure_that_shows_User_Interface_In_Details.png` | слишком длинно | `UIDetailed1.png` |
+| `image1.png` | нет смысла | `LoginFlow.png` |
+| `Схема_базы_данных_подробная.png` | кириллица, длинно | `DBStructure.png` |
+
+Серии: `UIDetailed1.png`, `UIDetailed2.png`. Не `UIDetailed_1_final.png`.
+
+## Сборка `report.docsrc`
 
 ```docsrc
 @INCLUDE"docsrc_libs/lib.docsrc"
@@ -13,49 +94,54 @@
   "updateFieldsOnOpen": "true"
 }
 
-// 1. Титульный лист
-@INCLUDE_DOC"title.docx"
-// или @INCLUDE_DOC{"path": "title.docx", "replace": [{"old": "{{ТЕМА}}", "new": "..."}]}
-// или @INCLUDE"coursework-title.docsrc"
+// Титул: файл из папки проекта имеет приоритет.
+@INCLUDE_DOC"ТИТУЛЬНЫЙ_ЛИСТ.docx"
 
-// 2. Фронт-маттер (если требуется)
-@HS"РЕФЕРАТ"
-@TEXT"..."
-@HS"ЗАДАНИЕ"
-@TEXT"..."
-
-// 3. Содержание
 @TOC"СОДЕРЖАНИЕ"
-
-// 4. Нумерация: титул и содержание без номера
 @PAGE_NUMBER{"first_page": "1", "skip_first": "2"}
 
-// 5. Введение
-@HS"ВВЕДЕНИЕ"
-@TEXT"Актуальность темы..."
-@TEXT"Цель работы — ..."
-@OL{"caption": "Задачи", "data": ["изучить ...", "разработать ...", "проверить ..."]}
-@TEXT"Объект исследования — ..."
-@TEXT"Предмет исследования — ..."
+@INCLUDE"00-introduction.docsrc"
+@INCLUDE"01-chapter-1.docsrc"
+@INCLUDE"02-chapter-2.docsrc"
+@INCLUDE"03-conclusion.docsrc"
 
-// 6. Главы
-@H1"НАЗВАНИЕ ПЕРВОЙ ГЛАВЫ"
-@H2"Название подраздела"
-@TEXT"..."
-@H2"Название второго подраздела"
-@TEXT"..."
-
-@H1"НАЗВАНИЕ ВТОРОЙ ГЛАВЫ"
-@H2"..."
-
-// 7. Заключение
-@HS"ЗАКЛЮЧЕНИЕ"
-@TEXT"..."
-
-// 8. Источники: @BIBLIO сам печатает заголовок и начинает страницу
+// Однострочные блоки остаются в сборке.
 @BIBLIO"sources.docsrc"
 
-// 9. Приложения
+@INCLUDE"99-appendix.docsrc"
+```
+
+Если отчёт небольшой, допустим один файл — тогда используй
+`templates/coursework.docsrc`. Для курсовой предпочтительна разбивка.
+
+### Пример раздела
+
+`01-chapter-1.docsrc`:
+
+```docsrc
+@H1"НАЗВАНИЕ ПЕРВОЙ ГЛАВЫ"
+@H2"Постановка задачи"
+@TEXT"На рисунке %{@PEEK_ID"image"} показана схема."
+@FIGURE{
+  "path": "pictures/Chapter1/UIDetailed1.png",
+  "caption": "Детализированный интерфейс",
+  "id": "ui-detailed",
+  "width": "16"
+}
+@TEXT"Повторно: рисунок %{@REF_ID{"type": "image", "name": "ui-detailed"}}."
+```
+
+`03-conclusion.docsrc`:
+
+```docsrc
+@HS"ЗАКЛЮЧЕНИЕ"
+@TEXT"В ходе работы ..."
+@TEXT"Листинги приведены в %{@REF{"type": "appendix", "name": "listings"}}."
+```
+
+`99-appendix.docsrc`:
+
+```docsrc
 @APPENDIX{"id": "listings", "title": "Листинги программы", "type": "обязательное"}
 @LISTING{"path": "src/Program.cs", "caption": "Точка входа", "numbers": "true"}
 ```

@@ -1,0 +1,28 @@
+// Точка сборки курсовой. Замени <...> реальными данными.
+// Путь в @INCLUDE — относительно этого файла.
+@INCLUDE"docsrc_libs/lib.docsrc"
+
+@SETTINGS{
+  "language": "ru-RU",
+  "autoHyphenation": "true",
+  "compatibilityMode": "15",
+  "updateFieldsOnOpen": "true"
+}
+
+// Приоритет: готовый титульный лист из папки проекта.
+// Если его нет — раскомментируй fallback и заполни coursework-title.docsrc.
+@INCLUDE_DOC"ТИТУЛЬНЫЙ_ЛИСТ.docx"
+// @INCLUDE"coursework-title.docsrc"
+
+@TOC"СОДЕРЖАНИЕ"
+@PAGE_NUMBER{"first_page": "1", "skip_first": "2"}
+
+@INCLUDE"00-introduction.docsrc"
+@INCLUDE"01-chapter-1.docsrc"
+@INCLUDE"02-chapter-2.docsrc"
+@INCLUDE"03-conclusion.docsrc"
+
+// Однострочные блоки остаются в сборке.
+@BIBLIO"sources.docsrc"
+
+@INCLUDE"99-appendix.docsrc"
