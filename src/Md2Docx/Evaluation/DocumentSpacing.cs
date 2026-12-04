@@ -17,16 +17,45 @@ public static class DocumentSpacing
 
             if (NeedsBlankBefore(document.Blocks, index))
             {
-                document.Blocks.Insert(index, new ParagraphBlock([]));
+                document.Blocks.Insert(index, new BlankBlock(1));
                 index++;
             }
 
             if (NeedsBlankAfter(document.Blocks, index))
             {
-                document.Blocks.Insert(index + 1, new ParagraphBlock([]));
+                document.Blocks.Insert(index + 1, new BlankBlock(1));
                 index++;
             }
         }
+    }
+
+    /// <summary>
+    /// Сливает соседние BlankBlock в один с максимальным Count. Пустые
+    /// ParagraphBlock тоже считаются бланками: @BLANK"4" @BLANK → BlankBlock(4).
+    /// </summary>
+    public static void MergeBlankBlocks(DocumentModel document)
+    {
+        var merged = new List<DocumentBlock>(document.Blocks.Count);
+        foreach (var block in document.Blocks)
+        {
+            var normalized = block is ParagraphBlock paragraph && IsBlank(paragraph)
+                ? new BlankBlock(1)
+                : block;
+
+            if (normalized is BlankBlock blank
+                && merged.Count > 0
+                && merged[^1] is BlankBlock previous)
+            {
+                merged[^1] = new BlankBlock(Math.Max(previous.Count, blank.Count));
+            }
+            else
+            {
+                merged.Add(normalized);
+            }
+        }
+
+        document.Blocks.Clear();
+        document.Blocks.AddRange(merged);
     }
 
     private static bool NeedsBlankBefore(IReadOnlyList<DocumentBlock> blocks, int index)
@@ -48,9 +77,10 @@ public static class DocumentSpacing
     }
 
     private static bool IsBlank(DocumentBlock block) =>
-        block is ParagraphBlock paragraph
-        && paragraph.Runs.Count == 0
-        && (paragraph.Inlines is null || paragraph.Inlines.Count == 0);
+        block is BlankBlock
+        || (block is ParagraphBlock paragraph
+            && paragraph.Runs.Count == 0
+            && (paragraph.Inlines is null || paragraph.Inlines.Count == 0));
 
     private static bool AddsOwnPadding(DocumentBlock block) =>
         block is FigureBlock figure && (figure.Options?.Blank ?? true);

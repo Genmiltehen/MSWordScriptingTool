@@ -656,14 +656,16 @@ public static class DefaultConfig
             return;
         }
 
-        for (var i = 0; i < count; i++)
-        {
-            AddBlank(context);
-        }
+        AddBlank(context, count);
     }
 
-    private static void AddBlank(BuilderContext context) =>
-        context.Document.Add(new ParagraphBlock([]));
+    private static void AddBlank(BuilderContext context, int count = 1)
+    {
+        if (count > 0)
+        {
+            context.Document.Add(new BlankBlock(count));
+        }
+    }
 
     private static void EnsureBlankBeforeHeading(BuilderContext context)
     {
@@ -673,7 +675,7 @@ public static class DefaultConfig
         }
 
         var last = context.Document.Blocks[^1];
-        if (last is PageBreakBlock or SectionBreakBlock)
+        if (last is PageBreakBlock or SectionBreakBlock or BlankBlock)
         {
             return;
         }
@@ -867,11 +869,29 @@ public static class DefaultConfig
             }
         }
 
-        context.Document.Add(new FigureBlock(
-            full,
-            caption,
-            number,
-            new FigureOptions(width, rotation, legend, keepNext, newPage, numberEnabled, blank)));
+        var figureOptions = new FigureOptions(
+            width, rotation, legend, keepNext, newPage, numberEnabled, blank);
+
+        if (blank)
+        {
+            if (!newPage
+                && context.Document.Blocks.Count > 0
+                && context.Document.Blocks[^1] is not (PageBreakBlock or SectionBreakBlock or BlankBlock))
+            {
+                AddBlank(context);
+            }
+
+            context.Document.Add(new FigureBlock(
+                full,
+                caption,
+                number,
+                figureOptions with { Blank = false }));
+            AddBlank(context);
+        }
+        else
+        {
+            context.Document.Add(new FigureBlock(full, caption, number, figureOptions));
+        }
     }
 
     [Directive("APPENDIX", "object")]

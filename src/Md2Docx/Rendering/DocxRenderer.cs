@@ -261,6 +261,12 @@ public static class DocxRenderer
                 case ParagraphBlock paragraph:
                     WriteParagraph(paragraph);
                     break;
+                case BlankBlock blank:
+                    for (var index = 0; index < Math.Max(0, blank.Count); index++)
+                    {
+                        _part.Document!.Body!.Append(new Paragraph());
+                    }
+                    break;
                 case RawBlock raw:
                     foreach (var element in RawXmlParser.Parse(raw.Xml, _diagnostics))
                     {

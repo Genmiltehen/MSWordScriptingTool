@@ -115,6 +115,9 @@ public sealed record ParagraphBlock(
     IReadOnlyList<IInlineContent>? Inlines = null,
     ParagraphNumbering? Numbering = null) : DocumentBlock;
 
+/// <summary>Одна или несколько пустых строк; соседние BlankBlock сливаются по максимуму.</summary>
+public sealed record BlankBlock(int Count = 1) : DocumentBlock;
+
 /// <summary>Произвольный OOXML-блок (w:p, w:tbl, m:oMathPara и т. п.).</summary>
 public sealed record RawBlock(string Xml) : DocumentBlock;
 
