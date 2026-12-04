@@ -1,0 +1,29 @@
+// Пример приложения с листингами.
+// @APPENDIX сам печатает метку, тип, название и делает разрыв.
+@APPENDIX{
+  "id": "listings",
+  "title": "Листинги программы",
+  "type": "обязательное"
+}
+
+@LISTING{
+  "path": "src/Program.cs",
+  "caption": "Точка входа",
+  "numbers": "true",
+  "lines": "1-80"
+}
+
+@APPENDIX_SECTION
+
+@LISTING{
+  "path": "src/Service.cs",
+  "caption": "Сервисный слой",
+  "numbers": "true"
+}
+
+// Для нескольких файлов сразу:
+// @FOREACH{
+//   "list": {"pattern": "src/**/*.cs", "dir": "."},
+//   "dir": "LISTING",
+//   "map": {"path": "#", "caption": "Файл #:", "numbers": "true"}
+// }

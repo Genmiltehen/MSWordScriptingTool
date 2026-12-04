@@ -1,0 +1,23 @@
+// Резервный титульный лист курсовой, если нет готового .docx-бланка.
+// Подключать: @INCLUDE"coursework-title.docsrc"
+// Замени <...>. Предпочтительнее @INCLUDE_DOC с бланком вуза.
+
+@STYLE{"type": ["center", "bold"], "text": "МИНИСТЕРСТВО ОБРАЗОВАНИЯ РЕСПУБЛИКИ БЕЛАРУСЬ"}
+@BLANK
+@STYLE{"type": ["center", "bold"], "text": "УЧРЕЖДЕНИЕ ОБРАЗОВАНИЯ"}
+@STYLE{"type": ["center", "bold"], "text": "ГОМЕЛЬСКИЙ ГОСУДАРСТВЕННЫЙ ТЕХНИЧЕСКИЙ"}
+@STYLE{"type": ["center", "bold"], "text": "УНИВЕРСИТЕТ ИМЕНИ П. О. СУХОГО"}
+@BLANK"3"
+@STYLE{"type": "title", "text": "Факультет <...>"}
+@BLANK
+@STYLE{"type": "title", "text": "Кафедра <...>"}
+@BLANK"4"
+@STYLE{"type": "title", "text": "КУРСОВАЯ РАБОТА"}
+@BLANK
+@STYLE{"type": "title", "text": "по дисциплине: «<дисциплина>»"}
+@STYLE{"type": "title", "text": "на тему: «<тема>»"}
+@BLANK"3"
+@STYLE{"type": "titleRight", "text": "Выполнил: студент гр. <группа>\n<Фамилия И. О.>"}
+@STYLE{"type": "titleRight", "text": "Проверил: <должность>\n<Фамилия И. О.>"}
+@BLANK"4"
+@STYLE{"type": "title", "text": "<Город> 2026"}
