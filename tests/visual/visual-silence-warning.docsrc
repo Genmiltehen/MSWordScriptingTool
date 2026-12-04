@@ -1,0 +1,14 @@
+// Проверка @SILENCE_WARNING: скрытие предупреждений по коду.
+// В консоли не должно быть docsrc.source-unused и docsrc.source-repeated.
+
+@SILENCE_WARNING"docsrc.source-unused"
+@SILENCE_WARNING["docsrc.source-repeated"]
+
+@H1"Silence warning"
+
+@TEXT"Ссылка: %{@CITE"used"}, повторно: %{@CITE"used"}."
+
+@SOURCE{"id": "used", "text": "Кнут, Д. Э. Искусство программирования. М. : Вильямс, 2002. 720 с."}
+@SOURCE{"id": "unused", "text": "Неиспользуемый источник."}
+
+@BIBLIO

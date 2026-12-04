@@ -43,6 +43,7 @@ m2docx tests/visual/visual-all.docsrc -o tests/visual/visual-all.docx
 | `visual-phase2.docsrc` | Этап 2: `@OL`/`@UL`, подписи и разрыв таблиц, номера граф, `@FIGURE`, `@LISTING`, `@APPENDIX` и ссылки |
 | `visual-bibliography.docsrc` | Библиография: `@SOURCE`, `@CITE`, `@BIBLIO` с файлом источников, заголовок и список перед приложением |
 | `visual-formulas.docsrc` | Формулы: OMML, дроби, корни, суммы/интегралы, матрицы, нумерация и ссылки, формула в приложении |
+| `visual-silence-warning.docsrc` | `@SILENCE_WARNING`: скрытие `docsrc.source-unused` и `docsrc.source-repeated` |
 | `code-tabs.code` | Табы, пустые строки, отступы в листинге |
 
 ## Чек-лист
@@ -229,6 +230,18 @@ m2docx tests/visual/visual-all.docsrc -o tests/visual/visual-all.docx
 - [ ] `number: "none"` убирает номер.
 - [ ] Неподдерживаемая LaTeX-команда даёт warning `docsrc.formula-latex`.
 - [ ] Word открывает документ, `Document.OMaths.Count` совпадает с числом формул.
+
+### 14. `SILENCE_WARNING`
+
+- [ ] `@SILENCE_WARNING"docsrc.source-unused"` скрывает это предупреждение.
+- [ ] `@SILENCE_WARNING["docsrc.source-unused", "docsrc.source-repeated"]`
+      скрывает оба кода.
+- [ ] Директива может стоять до или после предупреждения — фильтрация идёт
+      после вычисления документа.
+- [ ] Ошибки (`error`) не скрываются, только предупреждения.
+- [ ] Пустой код даёт `docsrc.silence-warning`.
+- [ ] В `visual-silence-warning.docsrc` в консоли нет `source-unused`
+      и `source-repeated`.
 
 ## Примечание: перенос после тире
 
