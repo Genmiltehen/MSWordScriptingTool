@@ -1474,7 +1474,32 @@ public static class DocxRenderer
             if (!string.IsNullOrWhiteSpace(block.Where))
             {
                 var where = NewParagraph("formulaWhere");
-                where.Append(BuildRun(new TextRun(block.Where)));
+                where.GetFirstChild<ParagraphProperties>()!.Append(new Tabs(
+                    new TabStop
+                    {
+                        Val = TabStopValues.Left,
+                        Position = DefaultConfig.WhereIndentTwips
+                    }));
+
+                var lines = block.Where
+                    .Replace("\r\n", "\n")
+                    .Replace('\r', '\n')
+                    .Split('\n');
+
+                for (var index = 0; index < lines.Length; index++)
+                {
+                    if (index > 0)
+                    {
+                        where.Append(new Run(new Break()));
+                        where.Append(new Run(new TabChar()));
+                    }
+
+                    if (lines[index].Length > 0)
+                    {
+                        where.Append(BuildRun(new TextRun(lines[index])));
+                    }
+                }
+
                 body.Append(where);
             }
         }

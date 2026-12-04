@@ -43,6 +43,9 @@ public static class DefaultConfig
     /// <summary>Отступ первой строки по ГОСТ: 1.25 см = 709 twips.</summary>
     public const int FirstLineIndentTwips = 709;
 
+    /// <summary>Позиция табуляции под «где » в Times New Roman 14 pt.</summary>
+    public const int WhereIndentTwips = 448;
+
     // Стили задаются явно через Open XML: шаблонный DOCX больше не используется.
     [StyleProvider]
     public static IEnumerable<Style> CreateStyles()
@@ -317,7 +320,7 @@ public static class DefaultConfig
             .With(
                 new StyleParagraphProperties(
                     new Indentation { Left = "0", FirstLine = "0" },
-                    new Justification { Val = JustificationValues.Both }));
+                    new Justification { Val = JustificationValues.Left }));
 
         // Титульный лист: центрирование без отступа первой строки.
         yield return ParagraphStyle("Title", "Титул", "Normal")
@@ -1470,7 +1473,11 @@ public static class DefaultConfig
             return null;
         }
 
-        return "где " + string.Join("; ", parts) + ".";
+        var lines = parts
+            .Select((part, index) => part.TrimEnd()
+                + (index == parts.Count - 1 ? "." : ";"))
+            .ToList();
+        return "где " + string.Join("\n", lines);
     }
 
     private static string ExpandWherePart(DataValue value, BuilderContext context) =>
