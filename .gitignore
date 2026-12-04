@@ -1,8 +1,8 @@
 bin/
 obj/
 *.user
-out.docx
-out-*.docx
+# Сгенерированные документы
+*.docx
 processed-*.md
 ~$*
 build-*.log

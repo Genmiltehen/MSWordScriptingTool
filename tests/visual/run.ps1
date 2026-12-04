@@ -21,6 +21,20 @@ if (-not (Test-Path $cli)) {
     throw "m2docx не найден ни в PATH, ни по пути $cli"
 }
 
+# INCLUDE_DOC-тест использует tests/interpolation.docx. Он не хранится в git,
+# поэтому собираем его из tests/interpolation.docsrc перед визуальным прогоном.
+$fixtureSource = Join-Path $repo 'tests\interpolation.docsrc'
+$fixtureOutput = Join-Path $repo 'tests\interpolation.docx'
+if (Test-Path $fixtureSource) {
+    Write-Host ''
+    Write-Host '=== tests/interpolation.docsrc (fixture) ==='
+    & $cli $fixtureSource -o $fixtureOutput
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host 'FAILED: tests/interpolation.docsrc' -ForegroundColor Red
+        exit $LASTEXITCODE
+    }
+}
+
 $failed = $false
 Get-ChildItem -Path $root -Filter '*.docsrc' | Sort-Object Name | ForEach-Object {
     $file = $_
