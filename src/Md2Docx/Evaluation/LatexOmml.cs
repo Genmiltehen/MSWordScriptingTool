@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using Md2Docx.Language;
 
 namespace Md2Docx.Evaluation;
@@ -12,7 +13,10 @@ public static class LatexOmml
     private const string MathNamespace =
         "http://schemas.openxmlformats.org/officeDocument/2006/math";
 
-    public static string? Convert(string latex, BuilderContext context)
+    public static string? Convert(string latex, BuilderContext context) =>
+        ConvertBody(latex, context) is { } body ? Wrap(body) : null;
+
+    internal static string? ConvertBody(string latex, BuilderContext context)
     {
         if (string.IsNullOrWhiteSpace(latex))
         {
@@ -38,8 +42,69 @@ public static class LatexOmml
             return null;
         }
 
-        return $"<m:oMath xmlns:m=\"{MathNamespace}\">{body}</m:oMath>";
+        return body;
     }
+
+    internal static string Wrap(string body) =>
+        $"<m:oMath xmlns:m=\"{MathNamespace}\">{body}</m:oMath>";
+
+    internal static bool TryResolveSymbol(string name, out string symbol)
+    {
+        if (Greek.TryGetValue(name, out symbol!)) return true;
+        if (Operators.TryGetValue(name, out symbol!)) return true;
+        if (Functions.TryGetValue(name, out symbol!)) return true;
+        symbol = string.Empty;
+        return false;
+    }
+
+    private static readonly Regex SymbolPattern =
+        new(@"!([A-Za-z]+)", RegexOptions.CultureInvariant);
+
+    /// <summary>Заменяет !alpha, !le и т. п. на символы в обычном тексте.</summary>
+    internal static string ExpandSymbols(string text) =>
+        SymbolPattern.Replace(
+            text,
+            match => TryResolveSymbol(match.Groups[1].Value, out var symbol)
+                ? symbol
+                : match.Value);
+
+    private static readonly Dictionary<string, string> Greek = new(StringComparer.Ordinal)
+    {
+        ["alpha"] = "α", ["beta"] = "β", ["gamma"] = "γ", ["delta"] = "δ",
+        ["epsilon"] = "ε", ["varepsilon"] = "ε", ["zeta"] = "ζ", ["eta"] = "η",
+        ["theta"] = "θ", ["vartheta"] = "ϑ", ["iota"] = "ι", ["kappa"] = "κ",
+        ["lambda"] = "λ", ["mu"] = "μ", ["nu"] = "ν", ["xi"] = "ξ",
+        ["pi"] = "π", ["varpi"] = "ϖ", ["rho"] = "ρ", ["varrho"] = "ϱ",
+        ["sigma"] = "σ", ["varsigma"] = "ς", ["tau"] = "τ", ["upsilon"] = "υ",
+        ["phi"] = "φ", ["varphi"] = "ϕ", ["chi"] = "χ", ["psi"] = "ψ",
+        ["omega"] = "ω", ["Gamma"] = "Γ", ["Delta"] = "Δ", ["Theta"] = "Θ",
+        ["Lambda"] = "Λ", ["Xi"] = "Ξ", ["Pi"] = "Π", ["Sigma"] = "Σ",
+        ["Upsilon"] = "Υ", ["Phi"] = "Φ", ["Psi"] = "Ψ", ["Omega"] = "Ω"
+    };
+
+    private static readonly Dictionary<string, string> Operators = new(StringComparer.Ordinal)
+    {
+        ["cdot"] = "·", ["times"] = "×", ["div"] = "÷", ["pm"] = "±",
+        ["mp"] = "∓", ["le"] = "≤", ["leq"] = "≤", ["ge"] = "≥",
+        ["geq"] = "≥", ["ne"] = "≠", ["neq"] = "≠", ["approx"] = "≈",
+        ["equiv"] = "≡", ["infty"] = "∞", ["partial"] = "∂", ["nabla"] = "∇",
+        ["to"] = "→", ["rightarrow"] = "→", ["leftarrow"] = "←",
+        ["Rightarrow"] = "⇒", ["Leftarrow"] = "⇐", ["leftrightarrow"] = "↔",
+        ["in"] = "∈", ["notin"] = "∉", ["subset"] = "⊂", ["supset"] = "⊃",
+        ["cup"] = "∪", ["cap"] = "∩", ["forall"] = "∀", ["exists"] = "∃",
+        ["ldots"] = "…", ["dots"] = "…", ["circ"] = "∘", ["degree"] = "°",
+        ["prime"] = "′", ["ast"] = "∗"
+    };
+
+    private static readonly Dictionary<string, string> Functions = new(StringComparer.Ordinal)
+    {
+        ["sin"] = "sin", ["cos"] = "cos", ["tan"] = "tan", ["cot"] = "cot",
+        ["sec"] = "sec", ["csc"] = "csc", ["arcsin"] = "arcsin",
+        ["arccos"] = "arccos", ["arctan"] = "arctan", ["sinh"] = "sinh",
+        ["cosh"] = "cosh", ["tanh"] = "tanh", ["log"] = "log", ["ln"] = "ln",
+        ["lg"] = "lg", ["exp"] = "exp", ["lim"] = "lim", ["max"] = "max",
+        ["min"] = "min", ["det"] = "det", ["arg"] = "arg"
+    };
 
     private sealed class Parser(string text, BuilderContext context)
     {
@@ -170,7 +235,10 @@ public static class LatexOmml
                     }
                     var radicand = ParseGroup();
                     var degreeXml = $"<m:deg>{degree}</m:deg>";
-                    return AttachScripts($"<m:rad><m:radPr/>{degreeXml}<m:e>{radicand}</m:e></m:rad>");
+                    var radPr = degree.Length == 0
+                        ? "<m:radPr><m:degHide m:val=\"1\"/></m:radPr>"
+                        : "<m:radPr/>";
+                    return AttachScripts($"<m:rad>{radPr}{degreeXml}<m:e>{radicand}</m:e></m:rad>");
                 }
 
                 case "sum":
@@ -583,43 +651,5 @@ public static class LatexOmml
                 .Replace("<", "&lt;", StringComparison.Ordinal)
                 .Replace(">", "&gt;", StringComparison.Ordinal)
                 .Replace("\"", "&quot;", StringComparison.Ordinal);
-
-        private static readonly Dictionary<string, string> Greek = new(StringComparer.Ordinal)
-        {
-            ["alpha"] = "α", ["beta"] = "β", ["gamma"] = "γ", ["delta"] = "δ",
-            ["epsilon"] = "ε", ["varepsilon"] = "ε", ["zeta"] = "ζ", ["eta"] = "η",
-            ["theta"] = "θ", ["vartheta"] = "ϑ", ["iota"] = "ι", ["kappa"] = "κ",
-            ["lambda"] = "λ", ["mu"] = "μ", ["nu"] = "ν", ["xi"] = "ξ",
-            ["pi"] = "π", ["varpi"] = "ϖ", ["rho"] = "ρ", ["varrho"] = "ϱ",
-            ["sigma"] = "σ", ["varsigma"] = "ς", ["tau"] = "τ", ["upsilon"] = "υ",
-            ["phi"] = "φ", ["varphi"] = "ϕ", ["chi"] = "χ", ["psi"] = "ψ",
-            ["omega"] = "ω", ["Gamma"] = "Γ", ["Delta"] = "Δ", ["Theta"] = "Θ",
-            ["Lambda"] = "Λ", ["Xi"] = "Ξ", ["Pi"] = "Π", ["Sigma"] = "Σ",
-            ["Upsilon"] = "Υ", ["Phi"] = "Φ", ["Psi"] = "Ψ", ["Omega"] = "Ω"
-        };
-
-        private static readonly Dictionary<string, string> Operators = new(StringComparer.Ordinal)
-        {
-            ["cdot"] = "·", ["times"] = "×", ["div"] = "÷", ["pm"] = "±",
-            ["mp"] = "∓", ["le"] = "≤", ["leq"] = "≤", ["ge"] = "≥",
-            ["geq"] = "≥", ["ne"] = "≠", ["neq"] = "≠", ["approx"] = "≈",
-            ["equiv"] = "≡", ["infty"] = "∞", ["partial"] = "∂", ["nabla"] = "∇",
-            ["to"] = "→", ["rightarrow"] = "→", ["leftarrow"] = "←",
-            ["Rightarrow"] = "⇒", ["Leftarrow"] = "⇐", ["leftrightarrow"] = "↔",
-            ["in"] = "∈", ["notin"] = "∉", ["subset"] = "⊂", ["supset"] = "⊃",
-            ["cup"] = "∪", ["cap"] = "∩", ["forall"] = "∀", ["exists"] = "∃",
-            ["ldots"] = "…", ["dots"] = "…", ["circ"] = "∘", ["degree"] = "°",
-            ["prime"] = "′", ["ast"] = "∗"
-        };
-
-        private static readonly Dictionary<string, string> Functions = new(StringComparer.Ordinal)
-        {
-            ["sin"] = "sin", ["cos"] = "cos", ["tan"] = "tan", ["cot"] = "cot",
-            ["sec"] = "sec", ["csc"] = "csc", ["arcsin"] = "arcsin",
-            ["arccos"] = "arccos", ["arctan"] = "arctan", ["sinh"] = "sinh",
-            ["cosh"] = "cosh", ["tanh"] = "tanh", ["log"] = "log", ["ln"] = "ln",
-            ["lg"] = "lg", ["exp"] = "exp", ["lim"] = "lim", ["max"] = "max",
-            ["min"] = "min", ["det"] = "det", ["arg"] = "arg"
-        };
     }
 }

@@ -46,6 +46,14 @@ public static class DocumentValidator
             {
                 case ParagraphBlock paragraph:
                     NormalizeRuns(paragraph.Runs, diagnostics, sourceName, summary);
+                    if (paragraph.Inlines is not null)
+                    {
+                        NormalizeRuns(
+                            paragraph.Inlines.OfType<TextRun>().ToList(),
+                            diagnostics,
+                            sourceName,
+                            summary);
+                    }
                     break;
 
                 case ListBlock list:
@@ -96,6 +104,18 @@ public static class DocumentValidator
                     }
 
                     break;
+
+                case FormulaBlock formula when formula.Where is not null:
+                {
+                    var normalized = NormalizeText(formula.Where, out var report);
+                    EmitUsage(report, diagnostics, sourceName, SourcePosition.Start);
+                    summary.Merge(report);
+                    if (normalized != formula.Where)
+                    {
+                        document.Blocks[i] = formula with { Where = normalized };
+                    }
+                    break;
+                }
             }
         }
 

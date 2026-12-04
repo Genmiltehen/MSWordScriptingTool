@@ -18,6 +18,9 @@ public sealed record SimpleFieldInline(
     string Instruction,
     string ResultText) : IInlineContent;
 
+/// <summary>Встроенная формула OMML внутри обычного абзаца.</summary>
+public sealed record MathInline(string Omml) : IInlineContent;
+
 public sealed record BookmarkStartInline(string Name) : IInlineContent;
 
 public sealed record BookmarkEndInline(string Name) : IInlineContent;

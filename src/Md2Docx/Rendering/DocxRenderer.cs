@@ -191,7 +191,14 @@ public static class DocxRenderer
             };
             if (level == 0) continue;
 
-            var text = string.Concat(paragraph.Runs.Select(run => run.Text)).Trim();
+            var text = paragraph.Runs.Count > 0
+                ? string.Concat(paragraph.Runs.Select(run => run.Text))
+                : string.Concat(
+                    paragraph.Inlines?
+                        .OfType<TextRun>()
+                        .Select(run => run.Text) ?? []);
+
+            text = text.Trim();
             if (text.Length == 0) continue;
 
             entries.Add(new TocEntry(text, level, $"_DocToc{++number}", paragraph));
@@ -1247,6 +1254,10 @@ public static class DocxRenderer
                             0,
                             "docsrc.bookmark");
                     }
+                    break;
+
+                case MathInline math:
+                    paragraph.Append(new M.OfficeMath(math.Omml));
                     break;
 
                 case RawInline raw:

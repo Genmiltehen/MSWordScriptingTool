@@ -675,7 +675,9 @@ public static class DefaultConfig
             return;
         }
 
-        if (last is ParagraphBlock paragraph && paragraph.Runs.Count == 0)
+        if (last is ParagraphBlock paragraph
+            && paragraph.Runs.Count == 0
+            && (paragraph.Inlines is null || paragraph.Inlines.Count == 0))
         {
             return;
         }
@@ -1266,7 +1268,7 @@ public static class DefaultConfig
 
         foreach (var key in obj.Properties.Keys)
         {
-            if (key is not ("latex" or "formula" or "text" or "id" or "name"
+            if (key is not ("latex" or "formula" or "text" or "statement" or "id" or "name"
                 or "number" or "where"))
             {
                 context.Diagnostics.Warning(
@@ -1276,26 +1278,6 @@ public static class DefaultConfig
                     context.CurrentLength,
                     "docsrc.formula-field");
             }
-        }
-
-        var latex = ReadStringOption(obj, "latex", string.Empty, context);
-        if (latex.Length == 0)
-        {
-            latex = ReadStringOption(obj, "formula", string.Empty, context);
-        }
-        if (latex.Length == 0)
-        {
-            latex = ReadStringOption(obj, "text", string.Empty, context);
-        }
-        if (string.IsNullOrWhiteSpace(latex))
-        {
-            context.Diagnostics.Warning(
-                "FORMULA: поле latex обязательно.",
-                context.CurrentPosition,
-                null,
-                context.CurrentLength,
-                "docsrc.formula-latex");
-            return;
         }
 
         var id = ReadStringOption(obj, "id", string.Empty, context).Trim();
@@ -1311,8 +1293,66 @@ public static class DefaultConfig
             number = raw is not ("none" or "false" or "0" or "off" or "no");
         }
 
-        var where = ReadStringOption(obj, "where", string.Empty, context).Trim();
-        AddFormula(context, latex, id, number, where.Length == 0 ? null : where);
+        var where = obj.Properties.TryGetValue("where", out var whereValue)
+            ? FormatWhere(whereValue, context)
+            : null;
+
+        string? omml = null;
+        if (obj.Properties.TryGetValue("statement", out var statement))
+        {
+            omml = BuildStatementOmml(context, statement);
+        }
+        else
+        {
+            var latex = ReadStringOption(obj, "latex", string.Empty, context);
+            if (latex.Length == 0)
+            {
+                latex = ReadStringOption(obj, "formula", string.Empty, context);
+            }
+            if (latex.Length == 0)
+            {
+                latex = ReadStringOption(obj, "text", string.Empty, context);
+            }
+            if (string.IsNullOrWhiteSpace(latex))
+            {
+                context.Diagnostics.Warning(
+                    "FORMULA: поле latex или statement обязательно.",
+                    context.CurrentPosition,
+                    null,
+                    context.CurrentLength,
+                    "docsrc.formula-latex");
+                return;
+            }
+
+            omml = LatexOmml.Convert(latex, context);
+        }
+
+        if (omml is not null)
+        {
+            AddFormulaOmml(context, omml, id, number, where);
+        }
+    }
+
+    private static string? BuildStatementOmml(BuilderContext context, DataValue statement)
+    {
+        if (statement is ObjectValue)
+        {
+            return FormulaObjectBuilder.Build(statement, context);
+        }
+
+        if (statement is StringValue text)
+        {
+            var latex = FormulaMarkup.ExtractFirstLatex(text.Value) ?? text.Value;
+            return LatexOmml.Convert(latex, context);
+        }
+
+        context.Diagnostics.Warning(
+            "FORMULA: statement должен быть строкой или объектом.",
+            context.CurrentPosition,
+            null,
+            context.CurrentLength,
+            "docsrc.formula-statement");
+        return null;
     }
 
     private static void AddFormula(
@@ -1323,11 +1363,19 @@ public static class DefaultConfig
         string? where)
     {
         var omml = LatexOmml.Convert(latex, context);
-        if (omml is null)
+        if (omml is not null)
         {
-            return;
+            AddFormulaOmml(context, omml, id, numbered, where);
         }
+    }
 
+    private static void AddFormulaOmml(
+        BuilderContext context,
+        string omml,
+        string? id,
+        bool numbered,
+        string? where)
+    {
         string? number = null;
         if (numbered)
         {
@@ -1336,17 +1384,98 @@ public static class DefaultConfig
                 string.IsNullOrWhiteSpace(id) ? null : id);
         }
 
-        var whereText = where is null
-            ? null
-            : TextInterpolator.Expand(where, context);
-        if (!string.IsNullOrWhiteSpace(whereText)
-            && !whereText.StartsWith("где ", StringComparison.OrdinalIgnoreCase))
+        context.Document.Add(new FormulaBlock(omml, number, where));
+    }
+
+    /// <summary>
+    /// where: строка «x – переменная» или массив пар
+    /// [["x", "переменная"], ["y", "функция"]].
+    /// </summary>
+    private static string? FormatWhere(DataValue value, BuilderContext context)
+    {
+        if (value is StringValue text)
         {
-            whereText = "где " + whereText;
+            var expanded = LatexOmml.ExpandSymbols(
+                TextInterpolator.Expand(text.Value, context)).Trim();
+            if (expanded.Length == 0) return null;
+            return expanded.StartsWith("где ", StringComparison.OrdinalIgnoreCase)
+                ? expanded
+                : "где " + expanded;
         }
 
-        context.Document.Add(new FormulaBlock(omml, number, whereText));
+        if (value is not ArrayValue array)
+        {
+            context.Diagnostics.Warning(
+                "FORMULA: where должен быть строкой или массивом пар.",
+                context.CurrentPosition,
+                null,
+                context.CurrentLength,
+                "docsrc.formula-where");
+            return null;
+        }
+
+        var parts = new List<string>();
+        foreach (var item in array.Items)
+        {
+            switch (item)
+            {
+                case ArrayValue pair when pair.Items.Count >= 2:
+                {
+                    var name = ExpandWherePart(pair.Items[0], context);
+                    var description = ExpandWherePart(pair.Items[1], context);
+                    if (name.Length > 0 && description.Length > 0)
+                    {
+                        parts.Add($"{name} – {description.TrimEnd(';', '.', ',')}");
+                    }
+                    break;
+                }
+
+                case ObjectValue obj
+                    when obj.Properties.TryGetValue("name", out var nameValue)
+                         && obj.Properties.TryGetValue("description", out var descriptionValue):
+                {
+                    var name = ExpandWherePart(nameValue, context);
+                    var description = ExpandWherePart(descriptionValue, context);
+                    if (name.Length > 0 && description.Length > 0)
+                    {
+                        parts.Add($"{name} – {description.TrimEnd(';', '.', ',')}");
+                    }
+                    break;
+                }
+
+                case StringValue single:
+                {
+                    var expanded = LatexOmml.ExpandSymbols(
+                        TextInterpolator.Expand(single.Value, context)).Trim();
+                    if (expanded.Length > 0)
+                    {
+                        parts.Add(expanded.TrimEnd(';', '.', ','));
+                    }
+                    break;
+                }
+
+                default:
+                    context.Diagnostics.Warning(
+                        "FORMULA: элемент where должен быть парой [название, описание].",
+                        context.CurrentPosition,
+                        null,
+                        context.CurrentLength,
+                        "docsrc.formula-where");
+                    break;
+            }
+        }
+
+        if (parts.Count == 0)
+        {
+            return null;
+        }
+
+        return "где " + string.Join("; ", parts) + ".";
     }
+
+    private static string ExpandWherePart(DataValue value, BuilderContext context) =>
+        LatexOmml.ExpandSymbols(
+            TextInterpolator.Expand(BuiltinActions.AsString(value), context)).Trim();
 
     [DirectiveValue("FORMULA_REF", "\"string\"")]
     [DirectiveValue("FORMULA_REF", "object")]
@@ -1921,8 +2050,9 @@ public static class DefaultConfig
         foreach (var line in text.Replace("\r\n", "\n").Split('\n'))
         {
             context.Document.Add(new ParagraphBlock(
-                BuiltinActions.CreateRuns(context, line, bold, italic),
-                styleKey));
+                [],
+                styleKey,
+                BuiltinActions.CreateInlineContent(context, line, bold, italic)));
         }
     }
 
@@ -1934,8 +2064,9 @@ public static class DefaultConfig
         foreach (var line in text.Split('\n'))
         {
             context.Document.Add(new ParagraphBlock(
-                BuiltinActions.CreateRuns(context, line),
-                "body"));
+                [],
+                "body",
+                BuiltinActions.CreateInlineContent(context, line)));
         }
     }
 

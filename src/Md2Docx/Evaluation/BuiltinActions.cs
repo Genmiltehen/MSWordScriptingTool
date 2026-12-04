@@ -184,6 +184,45 @@ public static class BuiltinActions
     }
 
     /// <summary>Разбивает строку на блоки: русский текст и всё остальное, с позициями в исходнике.</summary>
+    /// <summary>
+    /// Создаёт inline-содержимое абзаца: обычные run'ы и формулы !latex[...].
+    /// Формулы вырезаются до разбора &amp;B[...] и вставляются как m:oMath.
+    /// </summary>
+    public static List<IInlineContent> CreateInlineContent(
+        BuilderContext context,
+        string text,
+        bool bold = false,
+        bool italic = false)
+    {
+        text = TextInterpolator.Expand(text, context);
+        var segments = FormulaMarkup.Split(text, context);
+        var result = new List<IInlineContent>();
+
+        foreach (var segment in segments)
+        {
+            if (segment.IsFormula)
+            {
+                var omml = LatexOmml.Convert(segment.Text, context);
+                if (omml is not null)
+                {
+                    result.Add(new MathInline(omml));
+                }
+                else
+                {
+                    result.AddRange(CreateRuns(
+                        context, "!latex[" + segment.Text + "]", bold, italic, interpolate: false));
+                }
+            }
+            else if (segment.Text.Length > 0)
+            {
+                result.AddRange(CreateRuns(
+                    context, segment.Text, bold, italic, interpolate: false));
+            }
+        }
+
+        return result;
+    }
+
     private static List<(string Text, bool Foreign, int Start, int Length)> SplitByLanguage(string text)
     {
         var segments = new List<(string Text, bool Foreign, int Start, int Length)>();
