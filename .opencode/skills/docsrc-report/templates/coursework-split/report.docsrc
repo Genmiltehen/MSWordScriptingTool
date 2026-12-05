@@ -1,7 +1,9 @@
 // Точка сборки курсовой. Замени <...> реальными данными.
 // Текст в разделах — только пример директив, не образец стиля речи.
-// Путь в @INCLUDE — относительно этого файла.
-@INCLUDE"docsrc_libs/lib.docsrc"
+// Корень путей: лучше абсолютный, чтобы не писать ../.
+@SET{"name": "repo_base", "value": "."}
+
+@INCLUDE"%GET"repo_base"%/docsrc_libs/lib.docsrc"
 
 @SETTINGS{
   "language": "ru-RU",
@@ -12,8 +14,8 @@
 
 // Приоритет: готовый титульный лист из папки проекта.
 // Если его нет — раскомментируй fallback и заполни coursework-title.docsrc.
-@INCLUDE_DOC"ТИТУЛЬНЫЙ_ЛИСТ.docx"
-// @INCLUDE"coursework-title.docsrc"
+@INCLUDE_DOC"%GET"repo_base"%/ТИТУЛЬНЫЙ_ЛИСТ.docx"
+// @INCLUDE"%GET"repo_base"%/coursework-title.docsrc"
 
 @TOC"СОДЕРЖАНИЕ"
 @PAGE_NUMBER{"first_page": "1", "skip_first": "2"}
@@ -24,7 +26,7 @@
 @INCLUDE"03-conclusion.docsrc"
 
 // Однострочные блоки остаются в сборке.
-@BIBLIO"sources.docsrc"
+@BIBLIO"%GET"repo_base"%/sources.docsrc"
 
 @INCLUDE"99-appendix.docsrc"
 @CONSTRUCT_APPENDIX

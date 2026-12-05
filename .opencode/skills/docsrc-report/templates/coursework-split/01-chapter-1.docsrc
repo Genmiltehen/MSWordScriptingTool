@@ -6,7 +6,7 @@
 @H2"<Название второго подраздела>"
 @TEXT"На рисунке %{@PEEK_ID"image"} показана <...>."
 @FIGURE{
-  "path": "pictures/Chapter1/UIDetailed1.png",
+  "path": "%GET"repo_base"%/pictures/Chapter1/UIDetailed1.png",
   "caption": "<подпись рисунка>",
   "id": "<уникальный-id>",
   "width": "16"

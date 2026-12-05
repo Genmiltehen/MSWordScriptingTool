@@ -87,6 +87,9 @@
 | `join-deprecated` | `@JOIN`/`@CAT` | `@TEXT` + `%{...}` |
 | `unknown-directive` | директивы нет / макрос до определения | проверить имя/порядок |
 | `@GLOB` отдельной директивой | только value | `%{@GLOB...}` или `list` в `@FOREACH` |
+| `variable-not-found` | `@GET` до `@SET` или опечатка | объявить `@SET{"name": "...", "value": "..."}` |
+| `potentially-ambiguous-path` | путь с `../` | задать корень `@SET` и писать `%GET"repo_base"%/...` |
+| `%GET"..."%` не раскрылся в пути | директива не поддерживает подстановку | использовать `@FIGURE`/`@LISTING`/`@CODE`/`@INCLUDE`/`@GLOB`/`@BIBLIO` |
 
 ## Проверки перед сдачей
 

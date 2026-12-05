@@ -88,6 +88,29 @@ pictures/
 
 Серии: `UIDetailed1.png`, `UIDetailed2.png`. Не `UIDetailed_1_final.png`.
 
+### Корень путей
+
+Хорошая практика — один раз задать корень проекта и не писать `../`:
+
+```docsrc
+@SET{"name": "repo_base", "value": "D:/work/project"}
+
+@FIGURE{
+  "path": "%GET"repo_base"%/pictures/Chapter1/UIDetailed1.png",
+  "caption": "Интерфейс",
+  "id": "ui"
+}
+@LISTING{"path": "%GET"repo_base"%/src/Program.cs", "caption": "Точка входа"}
+```
+
+- `../` зависит от файла, из которого вызвана директива; в разбитом
+  документе это легко ошибиться.
+- Любой путь с сегментом `..` даёт
+  `docsrc.potentially-ambiguous-path`.
+- Если `.docsrc` лежит в корне проекта, можно `"value": "."`.
+  Если в подпапке — лучше абсолютный путь, иначе `..` снова попадёт
+  в итоговый путь.
+
 ## Сборка `report.docsrc`
 
 ```docsrc
@@ -376,6 +399,7 @@ pictures/
 - [ ] Приложения — `@REGISTER_APPENDIX` + `@END_APPENDIX` +
       `@CONSTRUCT_APPENDIX`, без ручных букв; на каждое есть ссылка
       до `@CONSTRUCT_APPENDIX`.
+- [ ] Пути заданы через `@SET`/`@GET`, без `../`.
 - [ ] В подписях `–`, в диапазонах `-`.
 - [ ] Нет `@JOIN`, `@PARSE_CODE`, `#CODEFILES`.
 - [ ] Конвертация: нет `ERROR`; warning'и разобраны.

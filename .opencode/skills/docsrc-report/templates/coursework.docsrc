@@ -4,8 +4,10 @@
 // Для курсовой предпочтительна разбивка по файлам: templates/coursework-split/.
 // Пока шаблон не заполнен, warning'и reference-unused / source-unused /
 // appendix-unused / biblio-empty ожидаемы. После заполнения их быть не должно.
-// Путь в @INCLUDE — относительно этого .docsrc.
-@INCLUDE"docsrc_libs/lib.docsrc"
+// Корень путей: лучше абсолютный, чтобы не писать ../.
+@SET{"name": "repo_base", "value": "."}
+
+@INCLUDE"%GET"repo_base"%/docsrc_libs/lib.docsrc"
 
 @SETTINGS{
   "language": "ru-RU",
@@ -18,7 +20,7 @@
 // Ищи в папке проекта ТИТУЛЬНЫЙ_ЛИСТ.docx / Титульный лист.docx / title.docx.
 // Замени path и значения replace.
 @INCLUDE_DOC{
-  "path": "title.docx",
+  "path": "%GET"repo_base"%/title.docx",
   "replace": [
     {"old": "{{ТЕМА}}", "new": "<тема работы>"},
     {"old": "{{СТУДЕНТ}}", "new": "<Фамилия И. О.>"},
@@ -28,7 +30,7 @@
   ]
 }
 // Если бланка нет – раскомментируй строку ниже и заполни coursework-title.docsrc:
-// @INCLUDE"coursework-title.docsrc"
+// @INCLUDE"%GET"repo_base"%/coursework-title.docsrc"
 
 // Фронт-маттер: оставь только то, что требуется заданием.
 @HS"РЕФЕРАТ"
@@ -65,7 +67,7 @@
 @H2"<Название второго подраздела>"
 @TEXT"На рисунке %{@PEEK_ID"image"} показана <...>."
 @FIGURE{
-  "path": "img/<рисунок>.png",
+  "path": "%GET"repo_base"%/img/<рисунок>.png",
   "caption": "<подпись рисунка>",
   "id": "<уникальный-id>",
   "width": "16"
@@ -98,13 +100,13 @@
 @TEXT"Листинги приведены в %{@REF{"type": "appendix", "name": "listings"}}."
 
 // Список источников: только процитированные, в порядке первого @CITE.
-@BIBLIO"sources.docsrc"
+@BIBLIO"%GET"repo_base"%/sources.docsrc"
 
 // Приложения: весь код курсовой — здесь.
 // Порядок — по первому @REF; приложение без ссылок не вставляется.
 @REGISTER_APPENDIX{"id": "listings", "title": "Листинги программы", "type": "обязательное"}
 @LISTING{
-  "path": "src/<файл>.cs",
+  "path": "%GET"repo_base"%/src/<файл>.cs",
   "caption": "<подпись листинга>",
   "numbers": "true"
 }

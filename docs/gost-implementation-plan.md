@@ -271,7 +271,9 @@ public sealed class DocumentSettings
 `FieldInline`/`SimpleFieldInline`/`BookmarkStartInline`/`BookmarkEndInline`,
 `SectionBreakBlock` со своими `SectionProperties`, `FinalSectionBlock`,
 `IRenderExtension`/`RenderContext`, `NumberingDefinitions`/`ParagraphNumbering`
-и единый `ConfigRegistry.ApplyTo`. Типизированные `SectionDefinition` с
+и единый `ConfigRegistry.ApplyTo`. На базе `State` добавлены `@SET`/`@GET`:
+корень путей задаётся переменной, а путь с сегментом `..` даёт
+`docsrc.potentially-ambiguous-path`. Типизированные `SectionDefinition` с
 колонтитулами и typed-свойства таблиц/изображений вынесены в этап 2 вместе с
 контентными директивами.
 

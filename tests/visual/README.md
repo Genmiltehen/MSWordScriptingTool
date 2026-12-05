@@ -256,6 +256,8 @@ m2docx tests/visual/visual-all.docsrc -o tests/visual/visual-all.docx
 - [ ] `docsrc.table-order-column` — графа «Номер по порядку».
 - [ ] `docsrc.reference-unused` — рисунок/таблица/формула с `id`, но без ссылки.
 - [ ] `docsrc.list-multi-sentence` — два самостоятельных предложения в пункте.
+- [ ] `docsrc.potentially-ambiguous-path` — путь с `../`; заменить на
+      `@SET` + `%GET"repo_base"%/...`.
 - [ ] Предупреждения исчезают, если добавить соответствующий
       `@SILENCE_WARNING"code"`.
 - [ ] Заголовок внизу листа проверяется визуально: валидатор модели его не ловит.

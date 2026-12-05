@@ -6,6 +6,7 @@
 //   docsrc.reference-unused
 //   docsrc.list-multi-sentence
 //   docsrc.appendix-type
+//   docsrc.potentially-ambiguous-path
 
 @H1"Глава без подраздела"
 

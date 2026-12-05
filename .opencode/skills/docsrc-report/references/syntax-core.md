@@ -79,6 +79,34 @@
   `docsrc.settings-value`.
 - Несколько вызовов объединяются, последнее значение побеждает.
 
+## `@SET` / `@GET`
+
+```docsrc
+@SET{"name": "repo_base", "value": "D:/work/project"}
+@SET{"name": "title", "value": "Курсовая работа"}
+
+@TEXT"Тема: %GET"title"%"
+@FIGURE{
+  "path": "%GET"repo_base"%/pictures/Chapter1/UIDetailed1.png",
+  "caption": "Интерфейс",
+  "id": "ui"
+}
+```
+
+- `@SET` сохраняет значение и ничего не печатает. Значение — любой
+  `string`/объект/массив.
+- `@GET` — value-директива: в тексте `%{@GET"name"}` или
+  короткая форма `%GET"name"%`.
+- Неизвестная переменная → `docsrc.variable-not-found`, выражение
+  остаётся текстом.
+- Пустое имя → `docsrc.variable-name`.
+- Повторный `@SET` перезаписывает значение.
+- `@GET` раскрывается в путях `@FIGURE`, `@IMAGE`, `@LISTING`,
+  `@CODE`, `@INCLUDE`, `@INCLUDE_DOC`, `@GLOB`, `@BIBLIO`.
+- Не пиши `../` в путях: укажи корень через `@SET` и используй
+  `%GET"repo_base"%/...`. Путь с сегментом `..` даёт
+  `docsrc.potentially-ambiguous-path`.
+
 ## `@BLANK`
 
 ```docsrc

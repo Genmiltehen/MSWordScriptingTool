@@ -110,6 +110,9 @@ description: Creates and edits .docsrc reports for the Md2Docx converter — Г�
 @INCLUDE"docsrc_libs/lib.docsrc"
 @SETTINGS{"language": "ru-RU", "autoHyphenation": "true"}
 
+// Корень путей. Лучше абсолютный, чтобы не писать ../.
+@SET{"name": "repo_base", "value": "."}
+
 // Титул: готовый файл из папки проекта имеет приоритет.
 // #TITLE — только лабораторный бланк, для курсовой не подходит.
 @INCLUDE_DOC"ТИТУЛЬНЫЙ_ЛИСТ.docx"
@@ -124,7 +127,7 @@ description: Creates and edits .docsrc reports for the Md2Docx converter — Г�
 @H1"НАЗВАНИЕ ГЛАВЫ"
 @H2"Название подраздела"
 @TEXT"На рисунке %{@PEEK_ID"image"} показана схема."
-@FIGURE{"path": "img/scheme.png", "caption": "Схема алгоритма", "id": "scheme"}
+@FIGURE{"path": "%GET"repo_base"%/img/scheme.png", "caption": "Схема алгоритма", "id": "scheme"}
 @TEXT"Результат приведён в таблице %{@PEEK_ID"table"}."
 @TABLE{
   "caption": "Сравнение методов",
@@ -144,7 +147,7 @@ description: Creates and edits .docsrc reports for the Md2Docx converter — Г�
 
 // Конструктор приложений: порядок — по первому @REF.
 @REGISTER_APPENDIX{"id": "listings", "title": "Листинги программы", "type": "обязательное"}
-@LISTING{"path": "src/Program.cs", "caption": "Точка входа", "numbers": "true"}
+@LISTING{"path": "%GET"repo_base"%/src/Program.cs", "caption": "Точка входа", "numbers": "true"}
 @END_APPENDIX
 
 @CONSTRUCT_APPENDIX
@@ -217,6 +220,7 @@ description: Creates and edits .docsrc reports for the Md2Docx converter — Г�
 | 23 | Пути внутри файла раздела считаются от этого файла; при `sections/` используй `../pictures/...`. |
 | 24 | Текст в примерах и шаблонах — только иллюстрация директив, не образец речи. Речевое оформление берётся из файлов пользователя; без них — плейсхолдеры `<...>`, а не придуманный текст. |
 | 25 | `@REF`/`@REF_ID` на приложение должны стоять до `@CONSTRUCT_APPENDIX`: порядок приложений идёт по первому упоминанию, а приложение без ссылок не вставляется. |
+| 26 | Не пиши пути с `../`. Задай корень `@SET{"name": "repo_base", "value": "..."}` и используй `%GET"repo_base"%/...`; иначе warning `docsrc.potentially-ambiguous-path`. |
 
 ## Выбор директивы
 
@@ -225,6 +229,7 @@ description: Creates and edits .docsrc reports for the Md2Docx converter — Г�
 | Подключить библиотеку | `@INCLUDE` | `syntax-core.md` |
 | Вставить готовый титул `.docx` | `@INCLUDE_DOC` | `syntax-core.md` |
 | Настройки языка/переносов | `@SETTINGS` | `syntax-core.md` |
+| Переменная документа | `@SET` / `@GET` | `syntax-core.md` |
 | Глава / подраздел / пункт | `@H1`/`@H2`/`@H3` | `document-structure.md` |
 | Введение, заключение, реферат | `@HS` | `document-structure.md` |
 | Оглавление | `@TOC` | `document-structure.md` |

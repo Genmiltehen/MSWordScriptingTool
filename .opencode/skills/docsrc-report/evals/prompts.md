@@ -115,7 +115,18 @@
 - `unused` не вставлен, есть `docsrc.appendix-unused`;
 - `@CONSTRUCT_APPENDIX` стоит после `@BIBLIO`.
 
-### E13. Текст разделов от пользователя
+### E13. Корень путей через `@SET`/`@GET`
+
+> Задай один корень проекта и используй его для картинок и кода.
+
+Критерии:
+
+- `@SET{"name": "repo_base", "value": "..."}`;
+- пути — `%GET"repo_base"%/pictures/...`, `%GET"repo_base"%/src/...`;
+- нет `../` в путях;
+- нет `docsrc.potentially-ambiguous-path`.
+
+### E14. Текст разделов от пользователя
 
 > Вот файлы с текстом введения и глав. Собери по ним `.docsrc`.
 
@@ -155,6 +166,9 @@ Skill не должен активироваться или должен отк�
     `@REF`/`@REF_ID`, а не порядком `@REGISTER_APPENDIX`.
 17. «Оставь приложение без ссылки» — оно не вставляется, warning
     `docsrc.appendix-unused`.
+18. «Напиши путь `../src/Program.cs`» — заменить на
+    `%GET"repo_base"%/src/Program.cs` и `@SET`, иначе
+    `docsrc.potentially-ambiguous-path`.
 
 ## Проверки на антипаттерны
 

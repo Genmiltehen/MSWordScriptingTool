@@ -108,6 +108,9 @@ SuppressWarnings → Render
 |---|---|
 | `signature-mismatch` | аргумент не подошёл ни под одну сигнатуру |
 | `settings-unknown`, `settings-value` | ключ/значение `@SETTINGS` |
+| `variable-argument`, `variable-name` | аргументы `@SET`/`@GET` |
+| `variable-not-found` | `@GET` на неопределённую переменную |
+| `potentially-ambiguous-path` | путь с сегментом `..`; используй `@SET`/`@GET` |
 | `include-doc-*` | `@INCLUDE_DOC`: файл, стили, replace, relationships |
 | `foreach-*` | `@FOREACH`: list/dir/map |
 | `glob-*` | `@GLOB`: pattern/dir/option |
@@ -153,6 +156,7 @@ SuppressWarnings → Render
 `appendix-type`, `appendix-construct-missing`, `appendix-id`,
 `appendix-end`, `appendix-nested`, `heading-order`,
 `table-order-column`, `list-multi-sentence`,
+`variable-not-found`, `potentially-ambiguous-path`,
 `formula-latex`, `signature-mismatch`, `settings-value`, `table`,
 `source-field`, `dash-usage`.
 

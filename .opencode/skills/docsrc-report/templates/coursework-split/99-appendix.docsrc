@@ -3,7 +3,7 @@
 // находится в report.docsrc после @BIBLIO.
 @REGISTER_APPENDIX{"id": "listings", "title": "Листинги программы", "type": "обязательное"}
 @LISTING{
-  "path": "src/<файл>.cs",
+  "path": "%GET"repo_base"%/src/<файл>.cs",
   "caption": "<подпись листинга>",
   "numbers": "true"
 }
