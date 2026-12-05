@@ -9,14 +9,14 @@ namespace Md2Docx.Configuration;
 
 public static partial class DefaultConfig
 {
-    [Directive("NEWPAGE", "[]")]
+    [Directive("NEWPAGE", /*lang=json*/ """[]""")]
     public static void NewPage(BuilderContext context, DataValue argument) => AddPageBreak(context);
 
-    [Directive("PAGE_BREAK", "[]")]
+    [Directive("PAGE_BREAK", /*lang=json*/ """[]""")]
     public static void PageBreak(BuilderContext context, DataValue argument) => AddPageBreak(context);
 
     // Разрыв раздела (со следующей страницы), а не просто разрыв страницы.
-    [Directive("SECTION_BREAK", "[]")]
+    [Directive("SECTION_BREAK", /*lang=json*/ """[]""")]
     public static void SectionBreak(BuilderContext context, DataValue argument) => context.Document.Add(new SectionBreakBlock());
 
     [Directive("COLUMNS", "\"string\"")]
@@ -120,7 +120,7 @@ public static partial class DefaultConfig
         AddColumns(context, count, space, separator);
     }
 
-    [Directive("COLUMNS_END", "[]")]
+    [Directive("COLUMNS_END", /*lang=json*/ """[]""")]
     public static void ColumnsEnd(BuilderContext context, DataValue argument)
     {
         if (!context.TryPopColumns(out var section) || section is null)
@@ -176,7 +176,7 @@ public static partial class DefaultConfig
 
     // H3 без параметров возвращает только оформленный номер подподглавы:
     // %{@H3} Текст темы...
-    [DirectiveValue("H3", "[]")]
+    [DirectiveValue("H3", /*lang=json*/ """[]""")]
     public static DataValue H3Value(BuilderContext context, DataValue argument) =>
         new StringValue(H3Number(context));
 
@@ -244,7 +244,7 @@ public static partial class DefaultConfig
     }
 
     // Нумерация страниц в нижнем колонтитуле, справа.
-    [Directive("PAGE_NUMBERS", "[]")]
+    [Directive("PAGE_NUMBERS", /*lang=json*/ """[]""")]
     public static void PageNumbers(BuilderContext context, DataValue argument) =>
         context.Document.Add(new PageNumberingBlock());
 

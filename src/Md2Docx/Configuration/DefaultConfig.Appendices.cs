@@ -66,8 +66,8 @@ public static partial class DefaultConfig
         context.RegisterAppendix(options);
     }
 
-    [Directive("END_APPENDIX", "[]")]
-    [Directive("END_APENDIX", "[]")]
+    [Directive("END_APPENDIX", /*lang=json*/ """[]""")]
+    [Directive("END_APENDIX", /*lang=json*/ """[]""")]
     public static void EndAppendix(BuilderContext context, DataValue argument)
     {
         if (context.CapturingAppendix is null)
@@ -84,8 +84,8 @@ public static partial class DefaultConfig
         context.EndAppendixCapture();
     }
 
-    [Directive("CONSTRUCT_APPENDIX", "[]")]
-    [Directive("CONSTRUCT_APENDIX", "[]")]
+    [Directive("CONSTRUCT_APPENDIX", /*lang=json*/ """[]""")]
+    [Directive("CONSTRUCT_APENDIX", /*lang=json*/ """[]""")]
     public static void ConstructAppendix(BuilderContext context, DataValue argument)
     {
         if (context.CapturingAppendix is not null)
@@ -173,7 +173,7 @@ public static partial class DefaultConfig
         }
     }
 
-    [Directive("APPENDIX_SECTION", "[]")]
+    [Directive("APPENDIX_SECTION", /*lang=json*/ """[]""")]
     public static void AppendixSection(BuilderContext context, DataValue argument)
     {
         // Разрыв страницы внутри приложения без смены буквы и счётчиков.

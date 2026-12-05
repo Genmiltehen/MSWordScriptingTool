@@ -68,7 +68,7 @@ public static partial class DefaultConfig
         }
     }
 
-    [Directive("BIBLIO", "[]")]
+    [Directive("BIBLIO", /*lang=json*/ """[]""")]
     [Directive("BIBLIO", "\"string\"")]
     [Directive("BIBLIO", /*lang=json*/ """{"header": "string"}""")]
     [Directive("BIBLIO", /*lang=json*/ """{"sources_path": "string"}""")]

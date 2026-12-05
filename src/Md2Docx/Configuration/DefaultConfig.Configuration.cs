@@ -210,14 +210,14 @@ public static partial class DefaultConfig
         AddIncludedDocument(context, path.Value, replacements);
     }
 
-    [Directive("NL", "[]")]
+    [Directive("NL", /*lang=json*/ """[]""")]
     public static void Nl(BuilderContext context, DataValue argument)
     {
         // Переносы уже образованы разделением текста на абзацы.
     }
 
     // Явный конец тела макроса. Позволяет писать определения в несколько строк.
-    [Directive("END", "[]")]
+    [Directive("END", /*lang=json*/ """[]""")]
     public static void End(BuilderContext context, DataValue argument)
     {
         // В документ ничего не добавляет.
@@ -250,7 +250,7 @@ public static partial class DefaultConfig
         // Реальная работа выполняется в Evaluator.EvaluateForEach.
     }
 
-    [Directive("BLANK", "[]")]
+    [Directive("BLANK", /*lang=json*/ """[]""")]
     public static void Blank(BuilderContext context, DataValue argument) => AddBlank(context);
 
     // @BLANK"3" — три пустых абзаца за один вызов.
