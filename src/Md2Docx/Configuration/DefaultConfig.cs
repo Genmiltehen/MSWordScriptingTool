@@ -958,15 +958,181 @@ public static class DefaultConfig
     [Directive("APPENDIX", "object")]
     public static void Appendix(BuilderContext context, DataValue argument)
     {
+        var options = ReadAppendixOptions(context, argument, "APPENDIX");
+        if (options is null)
+        {
+            return;
+        }
+
+        RenderAppendix(context, options);
+    }
+
+    [Directive("REGISTER_APPENDIX", "object")]
+    [Directive("REGISTER_APENDIX", "object")]
+    public static void RegisterAppendix(BuilderContext context, DataValue argument)
+    {
+        if (context.CapturingAppendix is not null || context.ConstructingAppendix)
+        {
+            context.Diagnostics.Warning(
+                "@REGISTER_APPENDIX не может быть вложенным.",
+                context.CurrentPosition,
+                null,
+                context.CurrentLength,
+                "docsrc.appendix-nested");
+            return;
+        }
+
+        var options = ReadAppendixOptions(context, argument, "REGISTER_APPENDIX");
+        if (options is null)
+        {
+            return;
+        }
+
+        if (options.Id.Length == 0)
+        {
+            context.Diagnostics.Warning(
+                "REGISTER_APPENDIX: поле id обязательно для ссылок и порядка приложений.",
+                context.CurrentPosition,
+                null,
+                context.CurrentLength,
+                "docsrc.appendix-id");
+        }
+        else if (context.RegisteredAppendices.Any(
+                     item => string.Equals(item.Options.Id, options.Id, StringComparison.Ordinal)))
+        {
+            context.Diagnostics.Warning(
+                $"REGISTER_APPENDIX: id «{options.Id}» уже зарегистрирован; "
+                + "второе приложение с этим id не будет собрано.",
+                context.CurrentPosition,
+                null,
+                context.CurrentLength,
+                "docsrc.appendix-duplicate-id");
+        }
+
+        context.RegisterAppendix(options);
+    }
+
+    [Directive("END_APPENDIX", "[]")]
+    [Directive("END_APENDIX", "[]")]
+    public static void EndAppendix(BuilderContext context, DataValue argument)
+    {
+        if (context.CapturingAppendix is null)
+        {
+            context.Diagnostics.Warning(
+                "@END_APPENDIX без открывающего @REGISTER_APPENDIX.",
+                context.CurrentPosition,
+                null,
+                context.CurrentLength,
+                "docsrc.appendix-end");
+            return;
+        }
+
+        context.EndAppendixCapture();
+    }
+
+    [Directive("CONSTRUCT_APPENDIX", "[]")]
+    [Directive("CONSTRUCT_APENDIX", "[]")]
+    public static void ConstructAppendix(BuilderContext context, DataValue argument)
+    {
+        if (context.CapturingAppendix is not null)
+        {
+            context.Diagnostics.Warning(
+                "APPENDIX: не найден @END_APPENDIX; тело приложения закрыто автоматически.",
+                context.CurrentPosition,
+                null,
+                context.CurrentLength,
+                "docsrc.appendix-end");
+            context.EndAppendixCapture();
+        }
+
+        if (context.ConstructingAppendix)
+        {
+            context.Diagnostics.Warning(
+                "@CONSTRUCT_APPENDIX не может вызываться внутри приложения.",
+                context.CurrentPosition,
+                null,
+                context.CurrentLength,
+                "docsrc.appendix-nested");
+            return;
+        }
+
+        if (context.AppendixConstructed)
+        {
+            context.Diagnostics.Warning(
+                "@CONSTRUCT_APPENDIX уже вызван; повторный вызов пропущен.",
+                context.CurrentPosition,
+                null,
+                context.CurrentLength,
+                "docsrc.appendix-duplicate");
+            return;
+        }
+
+        var registrations = context.RegisteredAppendices;
+        if (registrations.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var registration in registrations.Where(item => !item.EndSeen))
+        {
+            context.Diagnostics.Warning(
+                "APPENDIX: не найден @END_APPENDIX; тело приложения закрыто автоматически.",
+                registration.Options.Position,
+                null,
+                registration.Options.Length,
+                "docsrc.appendix-end");
+        }
+
+        var ordered = context.GetAppendicesInMentionOrder();
+        context.BeginAppendixConstruction();
+        try
+        {
+            foreach (var registration in ordered)
+            {
+                AddPageBreak(context);
+                var letter = context.EnterAppendix(registration.Options.Id);
+                context.Document.Add(new AppendixStartBlock(letter));
+                AddAppendixHeader(context, registration.Options, letter);
+                context.AppendixBodyEvaluator?.Invoke(registration);
+            }
+
+            var included = new HashSet<string>(
+                ordered.Select(item => item.Key), StringComparer.Ordinal);
+            foreach (var registration in registrations.Where(item => !included.Contains(item.Key)))
+            {
+                var id = registration.Options.Id.Length > 0
+                    ? $"«{registration.Options.Id}»"
+                    : "<без id>";
+                context.Diagnostics.Warning(
+                    $"APPENDIX: приложение {id} не имеет ссылок и не вставлено.",
+                    registration.Options.Position,
+                    null,
+                    registration.Options.Length,
+                    "docsrc.appendix-unused");
+            }
+        }
+        finally
+        {
+            context.EndAppendixConstruction();
+            context.LeaveAppendix();
+            context.MarkAppendixConstructed();
+        }
+    }
+
+    private static AppendixOptions? ReadAppendixOptions(
+        BuilderContext context,
+        DataValue argument,
+        string directiveName)
+    {
         if (argument is not ObjectValue obj)
         {
             context.Diagnostics.Warning(
-                "APPENDIX ожидает объект { id, title, type, font }.",
+                $"{directiveName} ожидает объект {{ id, title, type, font }}.",
                 context.CurrentPosition,
                 null,
                 context.CurrentLength,
                 "docsrc.appendix-argument");
-            return;
+            return null;
         }
 
         foreach (var key in obj.Properties.Keys)
@@ -974,7 +1140,7 @@ public static class DefaultConfig
             if (key is not ("id" or "name" or "letter" or "title" or "type" or "font"))
             {
                 context.Diagnostics.Warning(
-                    $"APPENDIX: неизвестное поле «{key}».",
+                    $"{directiveName}: неизвестное поле «{key}».",
                     context.CurrentPosition,
                     null,
                     context.CurrentLength,
@@ -985,7 +1151,7 @@ public static class DefaultConfig
         if (obj.Properties.ContainsKey("letter"))
         {
             context.Diagnostics.Warning(
-                "APPENDIX: поле letter устарело — буквы назначаются автоматически по порядку.",
+                $"{directiveName}: поле letter устарело — буквы назначаются автоматически по порядку.",
                 context.CurrentPosition,
                 null,
                 context.CurrentLength,
@@ -996,12 +1162,12 @@ public static class DefaultConfig
         if (title.Length == 0)
         {
             context.Diagnostics.Warning(
-                "APPENDIX: поле title обязательно.",
+                $"{directiveName}: поле title обязательно.",
                 context.CurrentPosition,
                 null,
                 context.CurrentLength,
                 "docsrc.appendix-title");
-            return;
+            return null;
         }
 
         var id = ReadStringOption(obj, "id", string.Empty, context).Trim();
@@ -1018,7 +1184,7 @@ public static class DefaultConfig
             if (normalizedType is not ("обязательное" or "рекомендуемое" or "справочное"))
             {
                 context.Diagnostics.Warning(
-                    $"APPENDIX: неверный type «{type}»; допустимо: обязательное, рекомендуемое, справочное.",
+                    $"{directiveName}: неверный type «{type}»; допустимо: обязательное, рекомендуемое, справочное.",
                     context.CurrentPosition,
                     null,
                     context.CurrentLength,
@@ -1032,33 +1198,50 @@ public static class DefaultConfig
         }
 
         var font = ReadStringOption(obj, "font", string.Empty, context).Trim();
+        return new AppendixOptions(
+            id,
+            title,
+            type,
+            font,
+            context.CurrentPosition,
+            context.CurrentLength);
+    }
 
+    private static void RenderAppendix(BuilderContext context, AppendixOptions options)
+    {
         // Приложение всегда начинается с новой страницы; @BLANK не нужен.
-        NewPage(context, argument);
-        var appendixLetter = context.EnterAppendix(id);
-        context.Document.Add(new AppendixStartBlock(appendixLetter));
+        AddPageBreak(context);
+        var letter = context.EnterAppendix(options.Id);
+        context.Document.Add(new AppendixStartBlock(letter));
+        AddAppendixHeader(context, options, letter);
+    }
 
+    private static void AddAppendixHeader(
+        BuilderContext context,
+        AppendixOptions options,
+        string letter)
+    {
         var labelRuns = new List<TextRun>
         {
-            new($"Приложение {appendixLetter}")
+            new($"Приложение {letter}")
         };
         var titleRuns = BuiltinActions.CreateRuns(
             context,
-            NormalizeHeadingTitle(context, TextInterpolator.Expand(title, context)));
+            NormalizeHeadingTitle(context, TextInterpolator.Expand(options.Title, context)));
         if (titleRuns.Count == 0)
         {
             titleRuns.Add(new TextRun(string.Empty));
         }
 
         var typeRuns = new List<TextRun>();
-        if (type.Length > 0)
+        if (options.Type.Length > 0)
         {
-            typeRuns.Add(new TextRun($"({type})"));
+            typeRuns.Add(new TextRun($"({options.Type})"));
         }
 
-        if (font is { Length: > 0 })
+        if (options.Font is { Length: > 0 })
         {
-            if (int.TryParse(font, out var points) && points is >= 6 and <= 72)
+            if (int.TryParse(options.Font, out var points) && points is >= 6 and <= 72)
             {
                 foreach (var run in labelRuns.Concat(titleRuns).Concat(typeRuns))
                 {
@@ -1068,10 +1251,10 @@ public static class DefaultConfig
             else
             {
                 context.Diagnostics.Warning(
-                    $"APPENDIX: неверный размер шрифта «{font}» (ожидается 6–72 pt).",
-                    context.CurrentPosition,
+                    $"APPENDIX: неверный размер шрифта «{options.Font}» (ожидается 6–72 pt).",
+                    options.Position,
                     null,
-                    context.CurrentLength,
+                    options.Length,
                     "docsrc.appendix-font");
             }
         }

@@ -31,6 +31,33 @@ public sealed record ReferenceId(
 /// <summary>Элемент готового списка использованных источников.</summary>
 public sealed record BibliographyEntry(int Number, string Id, string Description);
 
+/// <summary>Параметры приложения, зарегистрированного через @REGISTER_APPENDIX.</summary>
+public sealed record AppendixOptions(
+    string Id,
+    string Title,
+    string Type,
+    string Font,
+    SourcePosition Position,
+    int Length);
+
+/// <summary>Отложенный вызов из тела @REGISTER_APPENDIX.</summary>
+public sealed record CapturedAppendixInvocation(
+    InvokeExpression Expression,
+    string SourceName,
+    string SourceDirectory);
+
+/// <summary>Зарегистрированное приложение и его тело до @END_APPENDIX.</summary>
+public sealed class AppendixRegistration
+{
+    public required string Key { get; init; }
+
+    public required AppendixOptions Options { get; init; }
+
+    public List<CapturedAppendixInvocation> Body { get; } = [];
+
+    public bool EndSeen { get; set; }
+}
+
 public sealed class BuilderContext
 {
     private readonly Stack<string> _baseDirectoryOverrides = new();
@@ -43,6 +70,10 @@ public sealed class BuilderContext
     private readonly List<string> _appendixOrder = [];
     private readonly List<AppendixReferenceEntry> _appendixReferences = [];
     private readonly HashSet<string> _reportedAppendixRefs = new(StringComparer.Ordinal);
+    private readonly List<AppendixRegistration> _registeredAppendices = [];
+    private AppendixRegistration? _capturingAppendix;
+    private bool _appendixConstructed;
+    private bool _constructingAppendix;
     private readonly Dictionary<string, PendingReference> _deferredReferences = new(StringComparer.Ordinal);
     private readonly List<string> _deferredOrder = [];
     private int _nextDeferredReference;
@@ -200,6 +231,97 @@ public sealed class BuilderContext
     public string? GetAppendixLetter(string name) =>
         _appendixByName.TryGetValue(name, out var letter) ? letter : null;
 
+    /// <summary>Зарегистрированные, но ещё не собранные приложения.</summary>
+    public IReadOnlyList<AppendixRegistration> RegisteredAppendices => _registeredAppendices;
+
+    /// <summary>Приложение, в тело которого сейчас пишутся выражения.</summary>
+    public AppendixRegistration? CapturingAppendix => _capturingAppendix;
+
+    public bool AppendixConstructed => _appendixConstructed;
+
+    public bool ConstructingAppendix => _constructingAppendix;
+
+    /// <summary>
+    /// Вычисление тела приложения. Назначается Evaluator: тело хранится как
+    /// список выражений и вычисляется в момент @CONSTRUCT_APPENDIX, чтобы
+    /// буквы и счётчики соответствовали порядку упоминания.
+    /// </summary>
+    public Action<AppendixRegistration>? AppendixBodyEvaluator { get; set; }
+
+    /// <summary>Начинает захват тела приложения после @REGISTER_APPENDIX.</summary>
+    public void RegisterAppendix(AppendixOptions options)
+    {
+        var key = options.Id.Length > 0
+            ? options.Id
+            : $"__appendix_{_registeredAppendices.Count + 1}";
+        if (_registeredAppendices.Any(item => string.Equals(item.Key, key, StringComparison.Ordinal)))
+        {
+            key = $"{key}#{_registeredAppendices.Count + 1}";
+        }
+
+        var registration = new AppendixRegistration
+        {
+            Key = key,
+            Options = options
+        };
+        _registeredAppendices.Add(registration);
+        _capturingAppendix = registration;
+    }
+
+    public void CaptureAppendixInvocation(CapturedAppendixInvocation invocation) =>
+        _capturingAppendix?.Body.Add(invocation);
+
+    /// <summary>Завершает захват тела приложения после @END_APPENDIX.</summary>
+    public void EndAppendixCapture()
+    {
+        if (_capturingAppendix is null)
+        {
+            return;
+        }
+
+        _capturingAppendix.EndSeen = true;
+        _capturingAppendix = null;
+    }
+
+    /// <summary>
+    /// Приложения в порядке первого упоминания в @REF/@REF_ID. Приложения
+    /// без ссылок в результат не попадают.
+    /// </summary>
+    public IReadOnlyList<AppendixRegistration> GetAppendicesInMentionOrder()
+    {
+        var byId = new Dictionary<string, AppendixRegistration>(StringComparer.Ordinal);
+        foreach (var registration in _registeredAppendices)
+        {
+            if (registration.Options.Id.Length > 0)
+            {
+                byId.TryAdd(registration.Options.Id, registration);
+            }
+        }
+
+        var result = new List<AppendixRegistration>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var entry in _appendixReferences)
+        {
+            if (!string.Equals(entry.Type, "appendix", StringComparison.Ordinal)
+                || entry.Name is null
+                || !byId.TryGetValue(entry.Name, out var registration)
+                || !seen.Add(entry.Name))
+            {
+                continue;
+            }
+
+            result.Add(registration);
+        }
+
+        return result;
+    }
+
+    public void BeginAppendixConstruction() => _constructingAppendix = true;
+
+    public void EndAppendixConstruction() => _constructingAppendix = false;
+
+    public void MarkAppendixConstructed() => _appendixConstructed = true;
+
     /// <summary>
     /// Проверяет, что ссылки на приложения и их объекты идут по алфавиту и не
     /// пропускают объявленные приложения. Вызывается после вычисления документа.
@@ -285,6 +407,13 @@ public sealed class BuilderContext
                     $"APPENDIX: приложение {letter} объявлено, но не упомянуто в тексте.",
                     SourcePosition.Start, null, 0, "docsrc.appendix-unused");
             }
+        }
+
+        if (_registeredAppendices.Count > 0 && !_appendixConstructed)
+        {
+            Diagnostics.Warning(
+                "@CONSTRUCT_APPENDIX не найден: зарегистрированные приложения не вставлены.",
+                SourcePosition.Start, null, 0, "docsrc.appendix-construct-missing");
         }
     }
 

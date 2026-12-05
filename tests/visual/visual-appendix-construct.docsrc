@@ -1,0 +1,41 @@
+// Проверка конструктора приложений:
+//   @REGISTER_APPENDIX / @END_APPENDIX / @CONSTRUCT_APPENDIX.
+//
+// Ожидаемое предупреждение:
+//   docsrc.appendix-unused — приложение <unused> не имеет ссылок и не вставлено.
+//
+// Порядок по первому @REF: schemes → listings → tables.
+// Поэтому таблица в приложении tables получает номер В.1.
+// Тело приложения unused в документ не попадает.
+
+@H1"Глава"
+@H2"Подраздел"
+@TEXT"См. %{@REF{"type":"appendix","name":"schemes"}}, %{@REF{"type":"appendix","name":"listings"}} и %{@REF{"type":"appendix","name":"tables"}}."
+
+// Регистрируем в порядке, отличном от порядка упоминания.
+@REGISTER_APPENDIX{"id": "tables", "title": "Таблицы", "type": "справочное"}
+@TEXT"Таблица в приложении:"
+@TABLE{
+  "caption": "Данные",
+  "name": "tbl",
+  "header": ["A", "B"],
+  "rows": [["1", "2"]],
+  "meta": {"style": "table"}
+}
+@TEXT"Ссылка: %{@REF_ID{"type": "table", "name": "tbl"}}."
+@END_APPENDIX
+
+@REGISTER_APPENDIX{"id": "schemes", "title": "Схемы", "type": "обязательное"}
+@TEXT"Схемы."
+@END_APPENDIX
+
+@REGISTER_APPENDIX{"id": "listings", "title": "Листинги", "type": "обязательное"}
+@LISTING{"path": "../sample.code", "caption": "Пример", "numbers": "true"}
+@END_APPENDIX
+
+// Без ссылки — не должно попасть в документ.
+@REGISTER_APPENDIX{"id": "unused", "title": "Без ссылки", "type": "справочное"}
+@TEXT"Этот текст не должен попасть в документ."
+@END_APPENDIX
+
+@CONSTRUCT_APPENDIX

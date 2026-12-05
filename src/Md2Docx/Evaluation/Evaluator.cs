@@ -25,6 +25,7 @@ public sealed class Evaluator : IIncludeEvaluator, IValueEvaluator, IAssemblyLoa
         context.IncludeEvaluator = this;
         context.AssemblyLoader = this;
         context.ValueEvaluator = this;
+        context.AppendixBodyEvaluator = EvaluateAppendixBody;
 
         AddPreloadedAssembly(context.Config.SourceAssembly);
         AddPreloadedAssembly(typeof(Evaluator).Assembly);
@@ -202,6 +203,11 @@ public sealed class Evaluator : IIncludeEvaluator, IValueEvaluator, IAssemblyLoa
             return null;
         }
 
+        if (TryCaptureAppendixInvocation(expression))
+        {
+            return null;
+        }
+
         _context.CurrentExpression = expression;
 
         if (expression.Name == "RETURN")
@@ -268,6 +274,95 @@ public sealed class Evaluator : IIncludeEvaluator, IValueEvaluator, IAssemblyLoa
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Перехватывает выражения между @REGISTER_APPENDIX и @END_APPENDIX:
+    /// они не выполняются сразу, а сохраняются для @CONSTRUCT_APPENDIX.
+    /// </summary>
+    private bool TryCaptureAppendixInvocation(InvokeExpression expression)
+    {
+        if (_context.CapturingAppendix is null)
+        {
+            return false;
+        }
+
+        if (IsAppendixDirective(expression.Name, "END_APPENDIX"))
+        {
+            return false;
+        }
+
+        if (string.Equals(expression.Name, "APPENDIX", StringComparison.Ordinal))
+        {
+            _context.Diagnostics.Warning(
+                "@APPENDIX внутри @REGISTER_APPENDIX не поддерживается; "
+                + "оформите приложение отдельным @REGISTER_APPENDIX.",
+                expression.Position,
+                _sourceName,
+                expression.Length,
+                "docsrc.appendix-nested");
+            return true;
+        }
+
+        if (IsAppendixDirective(expression.Name, "REGISTER_APPENDIX"))
+        {
+            _context.Diagnostics.Warning(
+                "@REGISTER_APPENDIX внутри другого приложения не поддерживается; вызов пропущен.",
+                expression.Position,
+                _sourceName,
+                expression.Length,
+                "docsrc.appendix-nested");
+            return true;
+        }
+
+        if (IsAppendixDirective(expression.Name, "CONSTRUCT_APPENDIX"))
+        {
+            // Не захватываем: обработчик закроет незавершённое тело с warning.
+            return false;
+        }
+
+        _context.CaptureAppendixInvocation(new CapturedAppendixInvocation(
+            expression,
+            _sourceName,
+            _context.CurrentSourceDirectory));
+        return true;
+    }
+
+    private static bool IsAppendixDirective(string name, string canonical) =>
+        string.Equals(name, canonical, StringComparison.Ordinal)
+        || string.Equals(
+            name,
+            canonical.Replace("APPENDIX", "APENDIX", StringComparison.Ordinal),
+            StringComparison.Ordinal);
+
+    /// <summary>
+    /// Вычисляет тело зарегистрированного приложения в исходном файле и каталоге.
+    /// Вызывается из @CONSTRUCT_APPENDIX через BuilderContext.AppendixBodyEvaluator.
+    /// </summary>
+    private void EvaluateAppendixBody(AppendixRegistration registration)
+    {
+        var previousSource = _sourceName;
+        var previousExpression = _context.CurrentExpression;
+        try
+        {
+            foreach (var captured in registration.Body)
+            {
+                _sourceName = captured.SourceName;
+                using (_context.UseSourceDirectory(captured.SourceDirectory))
+                {
+                    var returned = EvaluateInvocation(captured.Expression, null, 0);
+                    if (returned is not null)
+                    {
+                        RenderReturnValue(returned, captured.Expression);
+                    }
+                }
+            }
+        }
+        finally
+        {
+            _sourceName = previousSource;
+            _context.CurrentExpression = previousExpression;
+        }
     }
 
     /// <summary>

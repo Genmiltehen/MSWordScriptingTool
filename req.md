@@ -757,6 +757,55 @@ warning `docsrc.appendix-ref-order` / `docsrc.appendix-unused`.
 
 Разрыв страницы внутри приложения без смены буквы и счётчиков.
 
+### REGISTER_APPENDIX {...} / END_APPENDIX [] / CONSTRUCT_APPENDIX []
+
+Конструктор приложений. В отличие от `@APPENDIX`, приложение не печатается
+в месте объявления:
+
+1. `@REGISTER_APPENDIX` начинает захват тела.
+2. Всё между ним и `@END_APPENDIX` сохраняется как тело приложения.
+3. `@CONSTRUCT_APPENDIX` вставляет приложения в порядке первого упоминания
+   через `@REF`/`@REF_ID` с `"type": "appendix"`.
+
+```docsrc
+@TEXT"См. %{@REF{"type": "appendix", "name": "schemes"}}."
+
+@REGISTER_APPENDIX{"id": "schemes", "title": "Схемы", "type": "обязательное"}
+@FIGURE{"path": "img/scheme.png", "caption": "Схема", "id": "scheme"}
+@END_APPENDIX
+
+@REGISTER_APPENDIX{"id": "tables", "title": "Таблицы", "type": "справочное"}
+@TABLE{
+  "caption": "Данные",
+  "name": "data",
+  "header": ["A", "B"],
+  "rows": [["1", "2"]],
+  "meta": {"style": "table"}
+}
+@END_APPENDIX
+
+@BIBLIO"sources.docsrc"
+@CONSTRUCT_APPENDIX
+```
+
+- Порядок — по первому `@REF`/`@REF_ID`; буквы назначаются А, Б, В, …
+- Приложение без ссылок не вставляется, warning `docsrc.appendix-unused`.
+- `@REF`/`@REF_ID` должны стоять до `@CONSTRUCT_APPENDIX`; ссылки внутри
+  тел приложений не участвуют в порядке.
+- Порядок задают только ссылки `"type": "appendix"`; ссылки на рисунки,
+  таблицы и формулы внутри приложений его не задают.
+- Тело может содержать `@TEXT`, `@LISTING`, `@FIGURE`, `@TABLE`, `@FORMULA`,
+  `@UL`, `@OL` и другие директивы.
+- `@END_APPENDIX` должен быть в том же файле; если его нет, тело
+  закрывается автоматически с `docsrc.appendix-end`.
+- Без `@CONSTRUCT_APPENDIX` приложения не вставляются:
+  `docsrc.appendix-construct-missing`.
+- Вложенные `@REGISTER_APPENDIX` запрещены: `docsrc.appendix-nested`.
+- `@APPENDIX` остаётся для обратной совместимости; не смешивать с
+  конструктором в одном документе.
+- Допускаются алиасы с одним `P`: `@REGISTER_APENDIX`, `@END_APENDIX`,
+  `@CONSTRUCT_APENDIX`.
+
 ### GLOB "string" / GLOB {"pattern": "string", "dir": "string", "recursive": "bool"}
 
 Возвращает массив путей, подходящих под шаблон. Предназначен для `@FOREACH`;

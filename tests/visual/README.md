@@ -46,6 +46,7 @@ m2docx tests/visual/visual-all.docsrc -o tests/visual/visual-all.docx
 | `visual-silence-warning.docsrc` | `@SILENCE_WARNING`: скрытие `docsrc.source-unused` и `docsrc.source-repeated` |
 | `visual-validation.docsrc` | Ожидаемые предупреждения валидатора: текст вне подраздела, код вне приложения, графа «Номер по порядку», неиспользованные ссылки, два предложения в пункте, неверный тип приложения |
 | `visual-columns.docsrc` | Колонки Word: 2 и 3 колонки, интервал, разделитель, возврат к одной колонке |
+| `visual-appendix-construct.docsrc` | Конструктор приложений: регистрация, конец, сборка по порядку упоминания, пропуск приложения без ссылки |
 | `code-tabs.code` | Табы, пустые строки, отступы в листинге |
 
 ## Чек-лист
@@ -270,6 +271,23 @@ m2docx tests/visual/visual-all.docsrc -o tests/visual/visual-all.docx
 - [ ] В Word `Section.PageSetup.TextColumns.Count` равен 2 или 3.
 - [ ] Если `@COLUMNS_END` нет, секция закрывается в конце с предупреждением
       `docsrc.columns-end`.
+
+### 17. Конструктор приложений
+
+- [ ] `@REGISTER_APPENDIX{...}` не печатает приложение сразу, а захватывает
+      тело до `@END_APPENDIX`.
+- [ ] `@CONSTRUCT_APPENDIX` вставляет приложения в порядке первого
+      `@REF`/`@REF_ID`, а не в порядке регистрации.
+- [ ] Буквы назначаются по порядку упоминания: А, Б, В, …
+- [ ] Приложение без ссылок не вставляется и даёт
+      `docsrc.appendix-unused`.
+- [ ] Рисунки/таблицы/формулы внутри приложения нумеруются `А.1`, `Б.1`, …
+- [ ] `@REF`/`@REF_ID` на приложение стоят до `@CONSTRUCT_APPENDIX`.
+- [ ] Без `@END_APPENDIX` тело закрывается автоматически с
+      `docsrc.appendix-end`.
+- [ ] Без `@CONSTRUCT_APPENDIX` — `docsrc.appendix-construct-missing`,
+      приложения не вставляются.
+- [ ] Старый `@APPENDIX` продолжает работать.
 
 ## Примечание: перенос после тире
 
