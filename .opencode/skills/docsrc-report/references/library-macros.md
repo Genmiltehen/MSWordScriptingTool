@@ -100,7 +100,8 @@ Legacy: `@BLANK` + `Таблица N – caption` + регистрация `name
 | `@FIGURE` | рисунок с подписью |
 | `@TABLE` | таблица с подписью |
 | `@LISTING` | листинг с нумерацией строк |
-| `@APPENDIX` | приложение с авто-буквой |
+| `@APPENDIX` | приложение с авто-буквой (старый способ) |
+| `@REGISTER_APPENDIX` / `@END_APPENDIX` / `@CONSTRUCT_APPENDIX` | конструктор приложений по порядку ссылок |
 | `@SOURCE`/`@CITE`/`@BIBLIO` | библиография |
 | `@FORMULA`/`@FORMULA_REF` | формулы |
 | `@TOC`/`@PAGE_NUMBER`/`@HS` | курсовая обвязка |

@@ -97,7 +97,7 @@ description: Creates and edits .docsrc reports for the Md2Docx converter — Г�
   `Figure_that_shows_User_Interface_In_Details.png`.
 - **Разделы:** каждый смысловой раздел — отдельный `.docsrc`,
   собирается в `report.docsrc` через `@INCLUDE`. Однострочные блоки
-  (`@BIBLIO`, `@APPENDIX` без содержимого) не выделяй.
+  (`@BIBLIO`, `@CONSTRUCT_APPENDIX`) не выделяй.
 - `lib.docsrc` подключается один раз в `report.docsrc`.
 - Пути внутри раздела считаются от файла раздела; при папке `sections/`
   используй `../pictures/...`.
@@ -138,11 +138,16 @@ description: Creates and edits .docsrc reports for the Md2Docx converter — Г�
 
 @HS"ЗАКЛЮЧЕНИЕ"
 @TEXT"..."
+@TEXT"Листинги приведены в %{@REF{"type": "appendix", "name": "listings"}}."
 
 @BIBLIO"sources.docsrc"
 
-@APPENDIX{"id": "listings", "title": "Листинги программы", "type": "обязательное"}
+// Конструктор приложений: порядок — по первому @REF.
+@REGISTER_APPENDIX{"id": "listings", "title": "Листинги программы", "type": "обязательное"}
 @LISTING{"path": "src/Program.cs", "caption": "Точка входа", "numbers": "true"}
+@END_APPENDIX
+
+@CONSTRUCT_APPENDIX
 ```
 
 Полный каркас и правила — `references/coursework-structure.md`.
@@ -194,7 +199,7 @@ description: Creates and edits .docsrc reports for the Md2Docx converter — Г�
 | 5 | Введение и заключение — `@HS"ВВЕДЕНИЕ"`, `@HS"ЗАКЛЮЧЕНИЕ"`, не `@H1`. |
 | 6 | `@TOC` не ставит разрыв страницы: после него нужен `@NEWPAGE` или `@PAGE_NUMBER`. |
 | 7 | `@BIBLIO` сам печатает заголовок и начинает страницу. Не добавляй `@HS`/`@H1` «Список источников». |
-| 8 | `@APPENDIX` сам печатает «Приложение А», тип, название и делает разрыв. `type` — только `обязательное`, `рекомендуемое` или `справочное`. Не писать это текстом. |
+| 8 | Для курсовой приложения — через `@REGISTER_APPENDIX` + `@END_APPENDIX` + `@CONSTRUCT_APPENDIX`: порядок по первому `@REF`, без ссылок приложение не вставляется. `@APPENDIX` — старый способ. `type` — только `обязательное`, `рекомендуемое` или `справочное`. |
 | 9 | `@TABLE` подпись и имя задаются полями `caption`/`name`; `name` — только так, `id` у таблицы нет. Не смешивать с `#TABLE_CAPTION`. |
 | 10 | `@FIGURE`/`@TABLE`/`@FORMULA` регистрируют `id`/`name` только при наличии `caption` (и при включённой нумерации). |
 | 11 | Код курсовой — только в `@APPENDIX` через `@LISTING`. `@CODE`/`@LISTING` в теле дают `docsrc.code-outside-appendix`. |
@@ -211,6 +216,7 @@ description: Creates and edits .docsrc reports for the Md2Docx converter — Г�
 | 22 | Курсовую разбивай на файлы разделов и собирай через `@INCLUDE`; однострочные блоки (`@BIBLIO`) оставляй в `report.docsrc`. |
 | 23 | Пути внутри файла раздела считаются от этого файла; при `sections/` используй `../pictures/...`. |
 | 24 | Текст в примерах и шаблонах — только иллюстрация директив, не образец речи. Речевое оформление берётся из файлов пользователя; без них — плейсхолдеры `<...>`, а не придуманный текст. |
+| 25 | `@REF`/`@REF_ID` на приложение должны стоять до `@CONSTRUCT_APPENDIX`: порядок приложений идёт по первому упоминанию, а приложение без ссылок не вставляется. |
 
 ## Выбор директивы
 
@@ -231,7 +237,8 @@ description: Creates and edits .docsrc reports for the Md2Docx converter — Г�
 | Ссылка на рисунок/таблицу/формулу | `%{@PEEK_ID}`, `%{@REF}`, `%{@REF_ID}` | `cross-references.md` |
 | Формула | `@FORMULA`, `!latex[...]` | `formulas.md` |
 | Источники и ссылки `[1]` | `@SOURCE`, `@CITE`, `@BIBLIO` | `bibliography.md` |
-| Приложение | `@APPENDIX` | `appendices.md` |
+| Приложение (конструктор, рекомендуется) | `@REGISTER_APPENDIX` + `@END_APPENDIX` + `@CONSTRUCT_APPENDIX` | `appendices.md` |
+| Приложение (старый способ) | `@APPENDIX` | `appendices.md` |
 | Скрыть штатный warning | `@SILENCE_WARNING` | `validation-and-diagnostics.md` |
 | Макросы `lib.docsrc` | `#TITLE`, `#GOAL`, ... | `library-macros.md` |
 

@@ -64,6 +64,12 @@ SuppressWarnings → Render
 | `heading-dot` | точка в конце `H1`/`H2`/`HS` | убрать точку |
 | `heading-order` | `H2` до `H1` / `H3` до `H2` | исправить порядок |
 | `appendix-type` | неверный `type` приложения | `обязательное`, `рекомендуемое` или `справочное`; строка типа не выводится |
+| `appendix-construct-missing` | нет `@CONSTRUCT_APPENDIX` | добавить после `@BIBLIO` |
+| `appendix-id` | у `@REGISTER_APPENDIX` нет `id` | задать `id` |
+| `appendix-end` | нет `@END_APPENDIX` | закрыть тело; при сборке закрывается автоматически |
+| `appendix-nested` | вложенный `@REGISTER_APPENDIX` | вынести на верхний уровень |
+| `appendix-duplicate` | повторный `@CONSTRUCT_APPENDIX` | оставить один |
+| `appendix-duplicate-id` | повторный `id` у `@REGISTER_APPENDIX` | уникальные `id` |
 | `dash-usage` | ` - ` как тире или `–` без пробелов | исправить текст |
 | `dash-normalized` | сводка замен тире/NBSP | информационно; можно заглушить |
 
@@ -144,7 +150,9 @@ SuppressWarnings → Render
 
 `source-undefined`, `biblio-missing`, `reference-not-found`,
 `reference-type-mismatch`, `appendix-ref-order`, `appendix-unused`,
-`appendix-type`, `heading-order`, `table-order-column`, `list-multi-sentence`,
+`appendix-type`, `appendix-construct-missing`, `appendix-id`,
+`appendix-end`, `appendix-nested`, `heading-order`,
+`table-order-column`, `list-multi-sentence`,
 `formula-latex`, `signature-mismatch`, `settings-value`, `table`,
 `source-field`, `dash-usage`.
 

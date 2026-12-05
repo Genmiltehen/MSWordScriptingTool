@@ -13,6 +13,13 @@
 | Два заголовка «Список источников» | `@HS`/`@H1` перед `@BIBLIO` | убрать ручной заголовок |
 | «Список источников» в TOC не так | заголовок `@BIBLIO` — `SpecialHeadingMixed` | ожидаемо; проверить визуально |
 | `appendix-type` | неверный `type` приложения | `обязательное`, `рекомендуемое` или `справочное` |
+| `appendix-construct-missing` | нет `@CONSTRUCT_APPENDIX` | добавить после `@BIBLIO` |
+| `appendix-unused` | на приложение нет `@REF`/`@REF_ID` | добавить ссылку до `@CONSTRUCT_APPENDIX` |
+| `appendix-id` | у `@REGISTER_APPENDIX` нет `id` | задать `id` для ссылок и порядка |
+| `appendix-end` | нет `@END_APPENDIX` | закрыть тело приложения |
+| `appendix-nested` | вложенная регистрация | отдельные `@REGISTER_APPENDIX` |
+| `appendix-duplicate` | два `@CONSTRUCT_APPENDIX` | оставить один |
+| `appendix-duplicate-id` | повторный `id` регистрации | уникальные `id` |
 
 ## Ссылки и нумерация
 

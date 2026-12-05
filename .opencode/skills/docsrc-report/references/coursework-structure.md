@@ -36,7 +36,7 @@
 - Каждый смысловой раздел — отдельный `.docsrc`.
 - `report.docsrc` — единственная точка сборки: `lib.docsrc`, `@SETTINGS`,
   титул, `@TOC`, `@PAGE_NUMBER`, затем `@INCLUDE` разделов.
-- Однострочные блоки (`@BIBLIO`, `@APPENDIX` без содержимого) в отдельные
+- Однострочные блоки (`@BIBLIO`, `@CONSTRUCT_APPENDIX`) в отдельные
   файлы не выделяй — оставляй в `report.docsrc`.
 - `lib.docsrc` подключается один раз в `report.docsrc`; в разделах его
   повторно не подключай.
@@ -113,7 +113,9 @@ pictures/
 // Однострочные блоки остаются в сборке.
 @BIBLIO"sources.docsrc"
 
+// 99-appendix.docsrc содержит только @REGISTER_APPENDIX + тело + @END_APPENDIX.
 @INCLUDE"99-appendix.docsrc"
+@CONSTRUCT_APPENDIX
 ```
 
 Если отчёт небольшой, допустим один файл — тогда используй
@@ -147,8 +149,9 @@ pictures/
 `99-appendix.docsrc`:
 
 ```docsrc
-@APPENDIX{"id": "listings", "title": "Листинги программы", "type": "обязательное"}
+@REGISTER_APPENDIX{"id": "listings", "title": "Листинги программы", "type": "обязательное"}
 @LISTING{"path": "src/Program.cs", "caption": "Точка входа", "numbers": "true"}
+@END_APPENDIX
 ```
 
 ## Титульный лист
@@ -336,13 +339,24 @@ pictures/
 
 ## Приложения
 
+Для курсовой — конструктор:
+
 ```docsrc
-@APPENDIX{"id": "listings", "title": "Листинги программы", "type": "обязательное"}
+// В тексте, до @CONSTRUCT_APPENDIX:
+@TEXT"Листинги приведены в %{@REF{"type": "appendix", "name": "listings"}}."
+
+@REGISTER_APPENDIX{"id": "listings", "title": "Листинги программы", "type": "обязательное"}
 @LISTING{"path": "src/Program.cs", "caption": "Точка входа", "numbers": "true"}
+@END_APPENDIX
+
+@CONSTRUCT_APPENDIX
 ```
 
-- Буква назначается автоматически: А, Б, В, ...
-- `@APPENDIX` сам печатает метку, тип, название и делает разрыв.
+- Порядок приложений — по первому `@REF`/`@REF_ID`, а не по порядку
+  регистрации.
+- Буквы назначаются по этому порядку: А, Б, В, ...
+- Приложение без ссылок **не вставляется** и даёт
+  `docsrc.appendix-unused`.
 - Счётчики объектов сбрасываются; номера получают префикс `А.1`.
 - Ссылка: `%{@REF{"type": "appendix", "name": "listings"}}`.
 - Весь код курсовой — в приложении через `@LISTING`.
@@ -357,9 +371,11 @@ pictures/
 - [ ] Номера глав/подразделов не написаны вручную.
 - [ ] Все inline-ссылки в `%{...}`.
 - [ ] У каждого рисунка/таблицы/формулы есть `caption` и ссылка в тексте.
-- [ ] Код только в `@APPENDIX` через `@LISTING`.
+- [ ] Код только в приложении через `@LISTING`.
 - [ ] `@BIBLIO` вызван; список не написан вручную.
-- [ ] Приложения через `@APPENDIX`, без ручных букв.
+- [ ] Приложения — `@REGISTER_APPENDIX` + `@END_APPENDIX` +
+      `@CONSTRUCT_APPENDIX`, без ручных букв; на каждое есть ссылка
+      до `@CONSTRUCT_APPENDIX`.
 - [ ] В подписях `–`, в диапазонах `-`.
 - [ ] Нет `@JOIN`, `@PARSE_CODE`, `#CODEFILES`.
 - [ ] Конвертация: нет `ERROR`; warning'и разобраны.

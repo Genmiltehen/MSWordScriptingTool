@@ -27,3 +27,4 @@
 @BIBLIO"sources.docsrc"
 
 @INCLUDE"99-appendix.docsrc"
+@CONSTRUCT_APPENDIX

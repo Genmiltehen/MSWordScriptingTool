@@ -1,7 +1,10 @@
 // Текст — только пример директив; замени текстом пользователя.
-@APPENDIX{"id": "listings", "title": "Листинги программы", "type": "обязательное"}
+// Порядок приложений задаётся первым @REF в тексте; @CONSTRUCT_APPENDIX
+// находится в report.docsrc после @BIBLIO.
+@REGISTER_APPENDIX{"id": "listings", "title": "Листинги программы", "type": "обязательное"}
 @LISTING{
   "path": "src/<файл>.cs",
   "caption": "<подпись листинга>",
   "numbers": "true"
 }
+@END_APPENDIX
