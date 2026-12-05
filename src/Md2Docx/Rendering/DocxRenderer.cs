@@ -1695,7 +1695,8 @@ public static class DocxRenderer
                     block.ColumnWidthPercent,
                     rows,
                     options,
-                    block.ColumnStyles);
+                    block.ColumnStyles,
+                    trailingParagraph: index == chunks.Count - 1);
 
                 if (index < chunks.Count - 1)
                 {
@@ -1720,7 +1721,8 @@ public static class DocxRenderer
             IReadOnlyList<int> columnWidthPercent,
             IReadOnlyList<TableRowBlock> rows,
             TableOptions options,
-            IReadOnlyList<TableCellStyle?>? columnStyles)
+            IReadOnlyList<TableCellStyle?>? columnStyles,
+            bool trailingParagraph = true)
         {
             var table = new Table();
 
@@ -1888,8 +1890,13 @@ public static class DocxRenderer
 
             var body = _part.Document!.Body!;
             body.Append(table);
-            // Таблица не должна быть последним блоком перед sectPr.
-            body.Append(new Paragraph());
+            if (trailingParagraph)
+            {
+                // Таблица не должна быть последним блоком перед sectPr.
+                // Между частями разорванной таблицы пустой абзац не нужен:
+                // сразу за таблицей должен идти абзац с разрывом страницы.
+                body.Append(new Paragraph());
+            }
         }
 
         private static TableBorders CreateTableBorders(TableBordersMode mode) => mode switch
