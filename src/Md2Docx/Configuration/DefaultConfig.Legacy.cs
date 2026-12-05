@@ -38,10 +38,10 @@ public static partial class DefaultConfig
         }
 
         var baseOverride = obj.Properties.TryGetValue("base", out var b)
-            ? BuiltinActions.AsString(b)
+            ? TextInterpolator.Expand(BuiltinActions.AsString(b), context)
             : null;
         var heading = obj.Properties.TryGetValue("heading", out var h)
-            ? BuiltinActions.AsString(h)
+            ? TextInterpolator.Expand(BuiltinActions.AsString(h), context)
             : string.Empty;
 
         if (!obj.Properties.TryGetValue("files", out var filesValue) || filesValue is not ArrayValue files)
@@ -54,7 +54,9 @@ public static partial class DefaultConfig
         {
             foreach (var file in files.Items)
             {
-                var name = BuiltinActions.AsString(file);
+                var name = TextInterpolator.Expand(
+                    BuiltinActions.AsString(file),
+                    context);
                 context.Document.Add(new ParagraphBlock(
                     BuiltinActions.CreateRuns(context, heading.Replace("{0}", name)),
                     "body"));
