@@ -1,0 +1,22 @@
+// Проверка FOREACH map строкой и массивом.
+// Ожидается: без warning'ов.
+
+#ECHO_STRING"string"
+@TEXT"строка: $"
+@END
+
+#ECHO_ARRAY["string", "..."]
+@TEXT"массив: $[0] / $[1]"
+@END
+
+@FOREACH{
+  "list": ["one", "two"],
+  "dir": "ECHO_STRING",
+  "map": "значение #"
+}
+
+@FOREACH{
+  "list": ["one", "two"],
+  "dir": "ECHO_ARRAY",
+  "map": ["#", "tail"]
+}

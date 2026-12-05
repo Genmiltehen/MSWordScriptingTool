@@ -49,6 +49,7 @@ m2docx tests/visual/visual-all.docsrc -o tests/visual/visual-all.docx
 | `visual-appendix-construct.docsrc` | Конструктор приложений: регистрация, конец, сборка по порядку упоминания, пропуск приложения без ссылки |
 | `visual-vars.docsrc` | `@SET`/`@GET`, `%GET"..."%`, путь к включённому файлу через переменную |
 | `visual-paths.docsrc` | `@PATH_ABSOLUTE`, `@PATH_RELATIVE`, `@PATH_RELATIVE_TO`, `@PATH_MAKE`, `@GLOB` с абсолютными путями |
+| `visual-foreach-map.docsrc` | `@FOREACH` с `map`-строкой и `map`-массивом |
 | `code-tabs.code` | Табы, пустые строки, отступы в листинге |
 
 ## Чек-лист
@@ -312,6 +313,14 @@ m2docx tests/visual/visual-all.docsrc -o tests/visual/visual-all.docx
 - [ ] `@PATH_EXISTS`, `@PATH_IS_ABSOLUTE` возвращают `true`/`false`.
 - [ ] `@GLOB` возвращает массив абсолютных путей.
 - [ ] `visual-paths.docsrc` проходит без warning'ов.
+
+### 20. FOREACH map
+
+- [ ] `map`-строка становится всем аргументом вызова.
+- [ ] `map`-массив становится всем аргументом вызова.
+- [ ] В строке `map` работают `#` и `$`, затем раскрываются `%{...}`.
+- [ ] В теле макроса аргумент — `$`, а не имя типа из сигнатуры.
+- [ ] `visual-foreach-map.docsrc` проходит без warning'ов.
 
 ## Примечание: перенос после тире
 

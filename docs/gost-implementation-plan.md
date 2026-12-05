@@ -276,7 +276,8 @@ public sealed class DocumentSettings
 `docsrc.potentially-ambiguous-path`. Добавлены тип `path` и директивы
 `PATH_ABSOLUTE`, `PATH_RELATIVE`, `PATH_RELATIVE_TO`, `PATH_MAKE` и
 вспомогательные; `@GLOB` теперь возвращает абсолютные пути от корня тома.
-Типизированные `SectionDefinition` с
+Сигнатуры ядра уточнены: необязательные поля `?`, тип `path`, `map` в
+`@FOREACH` принимает строку/массив/объект. Типизированные `SectionDefinition` с
 колонтитулами и typed-свойства таблиц/изображений вынесены в этап 2 вместе с
 контентными директивами.
 
