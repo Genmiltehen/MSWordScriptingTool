@@ -1632,7 +1632,13 @@ public static class DocxRenderer
             var repeatRows = introRows.Where(row => row.Repeat).ToList();
             var dataRows = block.Rows.Skip(bodyStart).ToList();
 
-            if (options.SplitAfter <= 0 || dataRows.Count <= options.SplitAfter)
+            var breaks = (options.BreakAfterRows ?? [])
+                .Where(position => position > 0 && position < dataRows.Count)
+                .Distinct()
+                .OrderBy(position => position)
+                .ToList();
+
+            if (breaks.Count == 0)
             {
                 if (!string.IsNullOrWhiteSpace(block.Caption))
                 {
@@ -1648,9 +1654,22 @@ public static class DocxRenderer
             }
 
             var chunks = new List<List<TableRowBlock>>();
-            for (var index = 0; index < dataRows.Count; index += options.SplitAfter)
+            var start = 0;
+            foreach (var breakAt in breaks)
             {
-                chunks.Add(dataRows.Skip(index).Take(options.SplitAfter).ToList());
+                var count = breakAt - start;
+                if (count <= 0)
+                {
+                    continue;
+                }
+
+                chunks.Add(dataRows.Skip(start).Take(count).ToList());
+                start = breakAt;
+            }
+
+            if (start < dataRows.Count)
+            {
+                chunks.Add(dataRows.Skip(start).ToList());
             }
 
             for (var index = 0; index < chunks.Count; index++)
@@ -1666,7 +1685,7 @@ public static class DocxRenderer
                 }
 
                 // Первая часть: шапка (+ номера граф). Продолжение: только
-                // строки, помеченные Repeat (обычно ряд номеров граф).
+                // строки, помеченные Repeat (ряд номеров граф).
                 var prefixRows = index == 0 ? introRows : repeatRows;
                 var rows = new List<TableRowBlock>(prefixRows.Count + chunks[index].Count);
                 rows.AddRange(prefixRows);

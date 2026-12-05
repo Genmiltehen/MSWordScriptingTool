@@ -427,6 +427,7 @@ public static partial class DefaultConfig
             "columnNumbers?": "string",
             "cantSplit?": "string",
             "splitAfter?": "int",
+            "breakAfterRows?": ["int", "..."],
             "caption?": "string",
             "name?": "string"
           },

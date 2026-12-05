@@ -130,16 +130,22 @@ public static class TableModelBuilder
                 rowCells.Add(cell);
                 skip = cell.ColumnSpan - 1;
             }
-            tableRows.Add(new TableRowBlock(
-                rowCells,
-                Repeat: r == 0 && !options.ColumnNumbers));
+            tableRows.Add(new TableRowBlock(rowCells, Repeat: r == 0));
         }
 
+        var dataRowCount = Math.Max(0, tableRows.Count - 1);
+        var breakAfterRows = BuildBreakPositions(
+            options.SplitAfter,
+            options.BreakAfterRows ?? [],
+            dataRowCount,
+            context);
+        var willSplit = breakAfterRows.Count > 0;
+
         var bodyStartIndex = 1;
-        if (options.ColumnNumbers)
+        if (willSplit)
         {
-            // Номера граф идут второй строкой после основной шапки и
-            // повторяются на каждой новой странице; шапка не повторяется.
+            // Разрыв и нумерация граф — одно свойство: номера добавляются
+            // только у разорванной таблицы и повторяются на новых страницах.
             tableRows[0] = tableRows[0] with { Repeat = false };
 
             var numbers = Enumerable.Range(1, columns)
@@ -152,6 +158,8 @@ public static class TableModelBuilder
             tableRows.Insert(1, new TableRowBlock(numbers, Repeat: true));
             bodyStartIndex = 2;
         }
+
+        options = options with { BreakAfterRows = breakAfterRows };
 
         var captionValue = ReadString(meta, "caption", string.Empty, context);
         if (string.IsNullOrWhiteSpace(captionValue)
@@ -221,7 +229,7 @@ public static class TableModelBuilder
         var known = new HashSet<string>(StringComparer.Ordinal)
         {
             "style", "caption", "name", "align", "vAlign", "width", "borders",
-            "rowHeight", "splitAfter", "columnNumbers", "cantSplit"
+            "rowHeight", "splitAfter", "breakAfterRows", "columnNumbers", "cantSplit"
         };
 
         foreach (var pair in meta.Properties)
@@ -232,15 +240,33 @@ public static class TableModelBuilder
             }
         }
 
+        if (meta.Properties.ContainsKey("columnNumbers"))
+        {
+            context.Diagnostics.Warning(
+                "TABLE: columnNumbers устарел; нумерация граф включается разрывами "
+                + "(splitAfter/breakAfterRows).",
+                context.CurrentPosition,
+                null,
+                context.CurrentLength,
+                "docsrc.table-column-numbers");
+        }
+
         double? width = ReadDouble(meta, "width", context, 1, 100);
         var cellStyle = ReadCellStyle(meta, context, "таблицы");
         TableBordersMode? borders = ReadBorders(meta, context);
         double? rowHeight = ReadDouble(meta, "rowHeight", context, 0.1, 100);
         var splitAfter = ReadInt(meta, "splitAfter", 0, 0, context);
-        var columnNumbers = ReadBool(meta, "columnNumbers", false, context);
+        var breakAfterRows = ReadIntArray(meta, "breakAfterRows", context);
         var cantSplit = ReadBool(meta, "cantSplit", false, context);
 
-        return new TableOptions(width, cellStyle, borders, rowHeight, splitAfter, columnNumbers, cantSplit);
+        return new TableOptions(
+            width,
+            cellStyle,
+            borders,
+            rowHeight,
+            splitAfter,
+            cantSplit,
+            breakAfterRows);
     }
 
     private static (List<TableCellBlock> Cells, int?[] Weights, TableCellStyle?[] Styles) ParseHeader(
@@ -561,6 +587,98 @@ public static class TableModelBuilder
         }
 
         return result;
+    }
+
+    private static IReadOnlyList<int> ReadIntArray(
+        ObjectValue meta,
+        string key,
+        BuilderContext context)
+    {
+        if (!meta.Properties.TryGetValue(key, out var value))
+        {
+            return [];
+        }
+
+        if (value is not ArrayValue array)
+        {
+            context.Diagnostics.Warning(
+                $"TABLE: поле {key} должно быть массивом целых чисел.",
+                context.CurrentPosition,
+                null,
+                context.CurrentLength,
+                "docsrc.table-break");
+            return [];
+        }
+
+        var result = new List<int>();
+        foreach (var item in array.Items)
+        {
+            var raw = BuiltinActions.AsString(item);
+            if (!TryParseInt(raw, out var number) || number <= 0)
+            {
+                context.Diagnostics.Warning(
+                    $"TABLE: {key}: «{raw}» — ожидается положительное целое.",
+                    context.CurrentPosition,
+                    null,
+                    context.CurrentLength,
+                    "docsrc.table-break");
+                continue;
+            }
+
+            result.Add(number);
+        }
+
+        return result;
+    }
+
+    private static IReadOnlyList<int> BuildBreakPositions(
+        int splitAfter,
+        IReadOnlyList<int> requested,
+        int dataRowCount,
+        BuilderContext context)
+    {
+        var result = new List<int>();
+        if (requested.Count > 0)
+        {
+            if (splitAfter > 0)
+            {
+                context.Diagnostics.Warning(
+                    "TABLE: splitAfter игнорируется, задан breakAfterRows.",
+                    context.CurrentPosition,
+                    null,
+                    context.CurrentLength,
+                    "docsrc.table-break");
+            }
+
+            foreach (var position in requested)
+            {
+                if (position <= 0 || position >= dataRowCount)
+                {
+                    context.Diagnostics.Warning(
+                        $"TABLE: breakAfterRows: {position} вне диапазона "
+                        + $"1..{Math.Max(0, dataRowCount - 1)}; пропущено.",
+                        context.CurrentPosition,
+                        null,
+                        context.CurrentLength,
+                        "docsrc.table-break");
+                    continue;
+                }
+
+                result.Add(position);
+            }
+        }
+        else if (splitAfter > 0 && dataRowCount > splitAfter)
+        {
+            for (var position = splitAfter; position < dataRowCount; position += splitAfter)
+            {
+                result.Add(position);
+            }
+        }
+
+        return result
+            .Distinct()
+            .OrderBy(position => position)
+            .ToList();
     }
 
     private static bool ReadBool(

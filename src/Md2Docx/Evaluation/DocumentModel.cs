@@ -285,8 +285,8 @@ public sealed record TableOptions(
     TableBordersMode? Borders = null,
     double? RowHeightCm = null,
     int SplitAfter = 0,
-    bool ColumnNumbers = false,
-    bool CantSplit = false);
+    bool CantSplit = false,
+    IReadOnlyList<int>? BreakAfterRows = null);
 
 public sealed record TableBlock(
     string? StyleKey,
