@@ -439,6 +439,15 @@ public static partial class DefaultConfig
         var block = TableModelBuilder.Build(argument, context);
         if (block is not null)
         {
+            // Пустая строка до подписи таблицы. После таблицы рендерер сам
+            // добавляет пустой абзац, поэтому второй @BLANK не нужен.
+            if (context.Document.Blocks.Count > 0
+                && context.Document.Blocks[^1] is not (
+                    PageBreakBlock or SectionBreakBlock or BlankBlock or TableBlock))
+            {
+                AddBlank(context);
+            }
+
             context.Document.Add(block);
         }
     }
