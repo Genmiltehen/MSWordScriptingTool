@@ -48,6 +48,7 @@ m2docx tests/visual/visual-all.docsrc -o tests/visual/visual-all.docx
 | `visual-columns.docsrc` | Колонки Word: 2 и 3 колонки, интервал, разделитель, возврат к одной колонке |
 | `visual-appendix-construct.docsrc` | Конструктор приложений: регистрация, конец, сборка по порядку упоминания, пропуск приложения без ссылки |
 | `visual-vars.docsrc` | `@SET`/`@GET`, `%GET"..."%`, путь к включённому файлу через переменную |
+| `visual-paths.docsrc` | `@PATH_ABSOLUTE`, `@PATH_RELATIVE`, `@PATH_RELATIVE_TO`, `@PATH_MAKE`, `@GLOB` с абсолютными путями |
 | `code-tabs.code` | Табы, пустые строки, отступы в листинге |
 
 ## Чек-лист
@@ -300,6 +301,17 @@ m2docx tests/visual/visual-all.docsrc -o tests/visual/visual-all.docx
       `@CODE`, `@INCLUDE`, `@INCLUDE_DOC`, `@GLOB`, `@BIBLIO`.
 - [ ] Путь с `../` даёт `docsrc.potentially-ambiguous-path`.
 - [ ] Визуальный сценарий `visual-vars.docsrc` проходит без warning'ов.
+
+### 19. Директивы путей
+
+- [ ] `@PATH_ABSOLUTE"..."` возвращает путь от корня тома (`D:/...`/`C:/...`).
+- [ ] `@PATH_RELATIVE"..."` возвращает путь относительно текущего `.docsrc`.
+- [ ] `@PATH_RELATIVE_TO{"path","base"}` считает от `base`.
+- [ ] `@PATH_MAKE[...]` собирает абсолютный путь и убирает `../`.
+- [ ] `@PATH_DIR`, `@PATH_FILENAME`, `@PATH_STEM`, `@PATH_EXTENSION` работают.
+- [ ] `@PATH_EXISTS`, `@PATH_IS_ABSOLUTE` возвращают `true`/`false`.
+- [ ] `@GLOB` возвращает массив абсолютных путей.
+- [ ] `visual-paths.docsrc` проходит без warning'ов.
 
 ## Примечание: перенос после тире
 

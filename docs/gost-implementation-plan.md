@@ -273,7 +273,10 @@ public sealed class DocumentSettings
 `IRenderExtension`/`RenderContext`, `NumberingDefinitions`/`ParagraphNumbering`
 и единый `ConfigRegistry.ApplyTo`. На базе `State` добавлены `@SET`/`@GET`:
 корень путей задаётся переменной, а путь с сегментом `..` даёт
-`docsrc.potentially-ambiguous-path`. Типизированные `SectionDefinition` с
+`docsrc.potentially-ambiguous-path`. Добавлены тип `path` и директивы
+`PATH_ABSOLUTE`, `PATH_RELATIVE`, `PATH_RELATIVE_TO`, `PATH_MAKE` и
+вспомогательные; `@GLOB` теперь возвращает абсолютные пути от корня тома.
+Типизированные `SectionDefinition` с
 колонтитулами и typed-свойства таблиц/изображений вынесены в этап 2 вместе с
 контентными директивами.
 

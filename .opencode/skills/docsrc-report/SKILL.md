@@ -220,7 +220,7 @@ description: Creates and edits .docsrc reports for the Md2Docx converter — Г�
 | 23 | Пути внутри файла раздела считаются от этого файла; при `sections/` используй `../pictures/...`. |
 | 24 | Текст в примерах и шаблонах — только иллюстрация директив, не образец речи. Речевое оформление берётся из файлов пользователя; без них — плейсхолдеры `<...>`, а не придуманный текст. |
 | 25 | `@REF`/`@REF_ID` на приложение должны стоять до `@CONSTRUCT_APPENDIX`: порядок приложений идёт по первому упоминанию, а приложение без ссылок не вставляется. |
-| 26 | Не пиши пути с `../`. Задай корень `@SET{"name": "repo_base", "value": "..."}` и используй `%GET"repo_base"%/...`; иначе warning `docsrc.potentially-ambiguous-path`. |
+| 26 | Не пиши пути с `../`. Задай корень `@SET{"name": "repo_base", "value": "..."}` и используй `%GET"repo_base"%/...` либо `@PATH_MAKE`/`@PATH_ABSOLUTE`; иначе warning `docsrc.potentially-ambiguous-path`. |
 
 ## Выбор директивы
 
@@ -230,6 +230,7 @@ description: Creates and edits .docsrc reports for the Md2Docx converter — Г�
 | Вставить готовый титул `.docx` | `@INCLUDE_DOC` | `syntax-core.md` |
 | Настройки языка/переносов | `@SETTINGS` | `syntax-core.md` |
 | Переменная документа | `@SET` / `@GET` | `syntax-core.md` |
+| Собрать/нормализовать путь | `@PATH_MAKE`, `@PATH_ABSOLUTE`, `@PATH_RELATIVE_TO` | `syntax-core.md` |
 | Глава / подраздел / пункт | `@H1`/`@H2`/`@H3` | `document-structure.md` |
 | Введение, заключение, реферат | `@HS` | `document-structure.md` |
 | Оглавление | `@TOC` | `document-structure.md` |

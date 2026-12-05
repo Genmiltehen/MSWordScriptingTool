@@ -12,7 +12,7 @@
 
 @TEXT"Текст расположен прямо под H1, без H2."
 
-@CODE"../sample.code"
+@LISTING"../sample.code"
 
 @TABLE{
   "header": ["Номер по порядку", "Значение"],

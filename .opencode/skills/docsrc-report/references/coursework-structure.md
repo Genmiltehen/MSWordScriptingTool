@@ -110,11 +110,18 @@ pictures/
 - Если `.docsrc` лежит в корне проекта, можно `"value": "."`.
   Если в подпапке — лучше абсолютный путь, иначе `..` снова попадёт
   в итоговый путь.
+- Вместо `@SET` можно собрать путь явно:
+  `%{@PATH_MAKE["..", "src", "Program.cs"]}` — вернёт абсолютный путь
+  от корня тома (`D:/...`), без warning.
+- `@PATH_ABSOLUTE"src/Program.cs"` разрешает относительный вход от
+  текущего `.docsrc` и возвращает `D:/...`.
 
 ## Сборка `report.docsrc`
 
 ```docsrc
-@INCLUDE"docsrc_libs/lib.docsrc"
+@SET{"name": "repo_base", "value": "D:/work/project"}
+
+@INCLUDE"%GET"repo_base"%/docsrc_libs/lib.docsrc"
 @SETTINGS{
   "language": "ru-RU",
   "autoHyphenation": "true",
@@ -123,7 +130,7 @@ pictures/
 }
 
 // Титул: файл из папки проекта имеет приоритет.
-@INCLUDE_DOC"ТИТУЛЬНЫЙ_ЛИСТ.docx"
+@INCLUDE_DOC"%GET"repo_base"%/ТИТУЛЬНЫЙ_ЛИСТ.docx"
 
 @TOC"СОДЕРЖАНИЕ"
 @PAGE_NUMBER{"first_page": "1", "skip_first": "2"}
@@ -134,7 +141,7 @@ pictures/
 @INCLUDE"03-conclusion.docsrc"
 
 // Однострочные блоки остаются в сборке.
-@BIBLIO"sources.docsrc"
+@BIBLIO"%GET"repo_base"%/sources.docsrc"
 
 // 99-appendix.docsrc содержит только @REGISTER_APPENDIX + тело + @END_APPENDIX.
 @INCLUDE"99-appendix.docsrc"

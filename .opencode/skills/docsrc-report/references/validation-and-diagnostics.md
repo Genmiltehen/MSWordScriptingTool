@@ -110,7 +110,11 @@ SuppressWarnings → Render
 | `settings-unknown`, `settings-value` | ключ/значение `@SETTINGS` |
 | `variable-argument`, `variable-name` | аргументы `@SET`/`@GET` |
 | `variable-not-found` | `@GET` на неопределённую переменную |
-| `potentially-ambiguous-path` | путь с сегментом `..`; используй `@SET`/`@GET` |
+| `potentially-ambiguous-path` | путь с сегментом `..`; используй `@SET`/`@GET` или `@PATH_MAKE` |
+| `path-argument` | `@PATH_*` получила не путь |
+| `path-field` | неверные поля `@PATH_RELATIVE_TO` |
+| `path-make` | `@PATH_MAKE` без непустых частей |
+| `path-parent` | у пути нет родительского каталога |
 | `include-doc-*` | `@INCLUDE_DOC`: файл, стили, replace, relationships |
 | `foreach-*` | `@FOREACH`: list/dir/map |
 | `glob-*` | `@GLOB`: pattern/dir/option |
@@ -157,6 +161,7 @@ SuppressWarnings → Render
 `appendix-end`, `appendix-nested`, `heading-order`,
 `table-order-column`, `list-multi-sentence`,
 `variable-not-found`, `potentially-ambiguous-path`,
+`path-argument`, `path-field`, `path-make`,
 `formula-latex`, `signature-mismatch`, `settings-value`, `table`,
 `source-field`, `dash-usage`.
 

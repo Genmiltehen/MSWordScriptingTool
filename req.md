@@ -838,7 +838,8 @@ warning `docsrc.appendix-ref-order` / `docsrc.appendix-unused`.
 
 ### GLOB "string" / GLOB {"pattern": "string", "dir": "string", "recursive": "bool"}
 
-Возвращает массив путей, подходящих под шаблон. Предназначен для `@FOREACH`;
+Возвращает массив **абсолютных путей от корня тома** (`D:/...` или `C:/...`,
+элементы типа `path`), подходящих под шаблон. Предназначен для `@FOREACH`;
 `dir` задаёт каталог относительно текущего `.docsrc`.
 
 Шаблон — стандартный glob:
@@ -851,6 +852,46 @@ warning `docsrc.appendix-ref-order` / `docsrc.appendix-unused`.
 Скобки `{}` раскрываются библиотекой Meziantou.Framework.Globbing.
 Старый флаг `recursive` оставлен для совместимости: `true` добавляет `**/`,
 если его нет в шаблоне; предпочтительнее писать `**` прямо в шаблоне.
+Шаблон или `dir` с сегментом `..` даёт `docsrc.potentially-ambiguous-path`.
+
+### PATH_ABSOLUTE / PATH_RELATIVE / PATH_RELATIVE_TO / PATH_MAKE
+
+Value-директивы для путей. Используются через `%{...}` или короткую форму
+`%PATH_ABSOLUTE"..."%`. Возвращают значение типа `path` (кроме
+`PATH_FILENAME`, `PATH_STEM`, `PATH_EXTENSION`, `PATH_EXISTS`,
+`PATH_IS_ABSOLUTE` — они возвращают `string`).
+
+```docsrc
+@TEXT"Абсолютный: %{@PATH_ABSOLUTE"src/Program.cs"}"
+@TEXT"Относительный: %{@PATH_RELATIVE"src/Program.cs"}"
+@TEXT"От базы: %{@PATH_RELATIVE_TO{"path": "src/Program.cs", "base": ".."}}"
+@TEXT"Сборка: %{@PATH_MAKE["..", "project", "src", "Program.cs"]}"
+```
+
+- `PATH_ABSOLUTE"path"` — абсолютный путь от корня тома (`D:/...`, `C:/...`).
+  Относительный вход разрешается от каталога текущего `.docsrc`.
+- `PATH_RELATIVE"path"` — путь относительно каталога текущего `.docsrc`.
+- `PATH_RELATIVE_TO{"path","base"}` — `path` относительно `base`; оба
+  разрешаются от текущего `.docsrc`.
+- `PATH_MAKE["часть", ...]` — собирает путь от корня тома из частей:
+  `Path.Combine`, автоматический резолв `../` и `.`, разделители `/`.
+- `PATH_JOIN` — псевдоним `PATH_MAKE`.
+- `PATH_DIR"path"` / `PATH_PARENT"path"` — абсолютный каталог пути.
+- `PATH_FILENAME"path"` — имя файла с расширением.
+- `PATH_STEM"path"` — имя файла без расширения.
+- `PATH_EXTENSION"path"` — расширение с точкой.
+- `PATH_NORMALIZE"path"` — нормализованный абсолютный путь от корня тома.
+- `PATH_EXISTS"path"` — `"true"`/`"false"`: существует ли файл или каталог.
+- `PATH_IS_ABSOLUTE"path"` — `"true"`/`"false"`.
+
+Эти директивы — штатный способ убрать `../`: они не дают
+`potentially-ambiguous-path`, потому что явно нормализуют путь.
+«Абсолютный» здесь означает именно путь от корня тома, а не просто
+нормализованную относительную запись.
+
+В сигнатурах путевые поля обозначаются типом `path`. Для совместимости
+`path` принимает и обычную строку; результат путевых директив и `@GLOB`
+помечается как `path`.
 
 ### SOURCE {"id": "string", ...}
 

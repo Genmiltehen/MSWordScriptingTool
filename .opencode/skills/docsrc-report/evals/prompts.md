@@ -124,7 +124,10 @@
 - `@SET{"name": "repo_base", "value": "..."}`;
 - пути — `%GET"repo_base"%/pictures/...`, `%GET"repo_base"%/src/...`;
 - нет `../` в путях;
-- нет `docsrc.potentially-ambiguous-path`.
+- нет `docsrc.potentially-ambiguous-path`;
+- `@PATH_MAKE`/`@PATH_ABSOLUTE` возвращают путь от корня тома
+  (`D:/...`/`C:/...`);
+- `@GLOB` возвращает абсолютные пути.
 
 ### E14. Текст разделов от пользователя
 
@@ -167,8 +170,11 @@ Skill не должен активироваться или должен отк�
 17. «Оставь приложение без ссылки» — оно не вставляется, warning
     `docsrc.appendix-unused`.
 18. «Напиши путь `../src/Program.cs`» — заменить на
-    `%GET"repo_base"%/src/Program.cs` и `@SET`, иначе
+    `%GET"repo_base"%/src/Program.cs` и `@SET` либо на
+    `%{@PATH_MAKE["..", "src", "Program.cs"]}`; иначе
     `docsrc.potentially-ambiguous-path`.
+19. «Сделай `@GLOB` относительным» — `@GLOB` всегда возвращает
+    абсолютные пути; для относительного используй `@PATH_RELATIVE`.
 
 ## Проверки на антипаттерны
 

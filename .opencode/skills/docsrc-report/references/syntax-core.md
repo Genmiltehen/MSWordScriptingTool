@@ -107,6 +107,40 @@
   `%GET"repo_base"%/...`. Путь с сегментом `..` даёт
   `docsrc.potentially-ambiguous-path`.
 
+## Директивы путей
+
+Все — value-директивы: `%{@PATH_ABSOLUTE"..."}` или
+`%PATH_ABSOLUTE"..."%`.
+
+| Директива | Результат |
+|---|---|
+| `PATH_ABSOLUTE"path"` | абсолютный путь от корня тома (`D:/...`) |
+| `PATH_RELATIVE"path"` | путь относительно каталога текущего `.docsrc` |
+| `PATH_RELATIVE_TO{"path","base"}` | `path` относительно `base` |
+| `PATH_MAKE["часть", ...]` | абсолютный путь из частей; `../` и `.` разрешаются |
+| `PATH_JOIN[...]` | псевдоним `PATH_MAKE` |
+| `PATH_DIR"path"` / `PATH_PARENT"path"` | абсолютный каталог |
+| `PATH_FILENAME"path"` | имя файла с расширением |
+| `PATH_STEM"path"` | имя без расширения |
+| `PATH_EXTENSION"path"` | расширение с точкой |
+| `PATH_NORMALIZE"path"` | нормализованный абсолютный путь |
+| `PATH_EXISTS"path"` | `"true"`/`"false"` |
+| `PATH_IS_ABSOLUTE"path"` | `"true"`/`"false"` |
+
+- «Абсолютный» — именно от корня тома, а не просто нормализованная
+  относительная запись.
+- `PATH_ABSOLUTE` разрешает относительный вход от каталога текущего
+  `.docsrc` и возвращает `D:/...`/`C:/...`.
+- `PATH_MAKE` — штатный способ собрать путь без `../` в исходнике.
+- Явные path-директивы не дают `potentially-ambiguous-path`.
+- `@GLOB` возвращает массив абсолютных путей от корня тома.
+
+```docsrc
+@TEXT"Файл: %{@PATH_MAKE["..", "project", "src", "Program.cs"]}"
+@TEXT"Относительно: %{@PATH_RELATIVE_TO{"path": "src/Program.cs", "base": ".."}}"
+@TEXT"Каталог: %{@PATH_DIR"src/Program.cs"}"
+```
+
 ## `@BLANK`
 
 ```docsrc

@@ -1,0 +1,15 @@
+// Проверка директив работы с путями.
+// Ожидается: без warning'ов; GLOB возвращает абсолютный путь.
+
+@TEXT"ABS: %{@PATH_ABSOLUTE"vars-include.inc"}"
+@TEXT"REL: %{@PATH_RELATIVE"vars-include.inc"}"
+@TEXT"RELTO: %{@PATH_RELATIVE_TO{"path": "vars-include.inc", "base": ".."}}"
+@TEXT"MAKE: %{@PATH_MAKE["..", "visual", "vars-include.inc"]}"
+@TEXT"JOIN: %{@PATH_JOIN[".", "vars-include.inc"]}"
+@TEXT"DIR: %{@PATH_DIR"vars-include.inc"}"
+@TEXT"FILE: %{@PATH_FILENAME"vars-include.inc"}"
+@TEXT"STEM: %{@PATH_STEM"vars-include.inc"}"
+@TEXT"EXT: %{@PATH_EXTENSION"vars-include.inc"}"
+@TEXT"EXISTS: %{@PATH_EXISTS"vars-include.inc"}"
+@TEXT"ABS? %{@PATH_IS_ABSOLUTE"vars-include.inc"}"
+@TEXT"GLOB: %{@GLOB"vars-include.inc"}"
