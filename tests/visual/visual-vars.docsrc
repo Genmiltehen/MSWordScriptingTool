@@ -1,0 +1,11 @@
+// Проверка @SET/@GET и путей через переменную.
+// Ожидается: без warning'ов; текст и включённый файл подставлены.
+
+@SET{"name": "repo_base", "value": "."}
+@SET{"name": "project_title", "value": "Курсовая работа"}
+
+@TEXT"Тема: %GET"project_title"%"
+@TEXT"Через скобки: %{@GET"project_title"}"
+@TEXT"Путь: %GET"repo_base"%/vars-include.inc"
+
+@INCLUDE"%GET"repo_base"%/vars-include.inc"

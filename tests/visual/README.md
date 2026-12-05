@@ -47,6 +47,7 @@ m2docx tests/visual/visual-all.docsrc -o tests/visual/visual-all.docx
 | `visual-validation.docsrc` | Ожидаемые предупреждения валидатора: текст вне подраздела, код вне приложения, графа «Номер по порядку», неиспользованные ссылки, два предложения в пункте, неверный тип приложения |
 | `visual-columns.docsrc` | Колонки Word: 2 и 3 колонки, интервал, разделитель, возврат к одной колонке |
 | `visual-appendix-construct.docsrc` | Конструктор приложений: регистрация, конец, сборка по порядку упоминания, пропуск приложения без ссылки |
+| `visual-vars.docsrc` | `@SET`/`@GET`, `%GET"..."%`, путь к включённому файлу через переменную |
 | `code-tabs.code` | Табы, пустые строки, отступы в листинге |
 
 ## Чек-лист
@@ -290,6 +291,15 @@ m2docx tests/visual/visual-all.docsrc -o tests/visual/visual-all.docx
 - [ ] Без `@CONSTRUCT_APPENDIX` — `docsrc.appendix-construct-missing`,
       приложения не вставляются.
 - [ ] Старый `@APPENDIX` продолжает работать.
+
+### 18. Переменные и корень путей
+
+- [ ] `@SET{"name": "...", "value": "..."}` ничего не печатает.
+- [ ] `%GET"name"%` и `%{@GET"name"}` подставляют значение.
+- [ ] `%GET"repo_base"%/file` работает в путях `@FIGURE`, `@LISTING`,
+      `@CODE`, `@INCLUDE`, `@INCLUDE_DOC`, `@GLOB`, `@BIBLIO`.
+- [ ] Путь с `../` даёт `docsrc.potentially-ambiguous-path`.
+- [ ] Визуальный сценарий `visual-vars.docsrc` проходит без warning'ов.
 
 ## Примечание: перенос после тире
 
