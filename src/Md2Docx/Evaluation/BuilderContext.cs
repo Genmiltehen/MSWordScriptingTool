@@ -70,6 +70,7 @@ public sealed class BuilderContext
     private readonly List<string> _appendixOrder = [];
     private readonly List<AppendixReferenceEntry> _appendixReferences = [];
     private readonly HashSet<string> _reportedAppendixRefs = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _warnedAmbiguousPaths = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<AppendixRegistration> _registeredAppendices = [];
     private AppendixRegistration? _capturingAppendix;
     private bool _appendixConstructed;
@@ -1026,8 +1027,43 @@ public sealed class BuilderContext
         return new Scope(() => _baseDirectoryOverrides.Pop());
     }
 
+    /// <summary>
+    /// Предупреждает о путях с «../»: они зависят от того, из какого файла
+    /// вызвана директива. Корень лучше задать через @SET/@GET.
+    /// </summary>
+    public void WarnIfAmbiguousPath(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return;
+        }
+
+        var normalized = path.Replace('\\', '/');
+        if (!normalized.Split('/', StringSplitOptions.RemoveEmptyEntries)
+                .Any(segment => string.Equals(segment, "..", StringComparison.Ordinal)))
+        {
+            return;
+        }
+
+        if (!_warnedAmbiguousPaths.Add(path))
+        {
+            return;
+        }
+
+        Diagnostics.Warning(
+            $"Путь «{path}» содержит «../». Задайте корень через "
+            + "@SET{\"name\": \"repo_base\", \"value\": \"...\"} и используйте "
+            + "%GET\"repo_base\"%/...",
+            CurrentPosition,
+            null,
+            CurrentLength,
+            "docsrc.potentially-ambiguous-path");
+    }
+
     public string ResolvePath(string path, string? baseOverride = null)
     {
+        WarnIfAmbiguousPath(path);
+
         if (Path.IsPathRooted(path))
         {
             return Path.GetFullPath(path);

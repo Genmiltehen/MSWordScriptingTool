@@ -408,10 +408,17 @@ public static class DefaultConfig
 
     private static string PathFrom(DataValue value, BuilderContext context)
     {
-        if (value is StringValue s) return s.Value;
+        if (value is StringValue s)
+        {
+            return TextInterpolator.Expand(s.Value, context);
+        }
+
         if (value is ObjectValue obj
             && obj.Properties.TryGetValue("path", out var pathValue)
-            && pathValue is StringValue path) return path.Value;
+            && pathValue is StringValue path)
+        {
+            return TextInterpolator.Expand(path.Value, context);
+        }
 
         context.Diagnostics.Warning("Ожидался путь (строка или объект с полем path).", context.CurrentPosition, null, context.CurrentLength);
         return string.Empty;
@@ -433,7 +440,7 @@ public static class DefaultConfig
             return;
         }
 
-        context.LoadAssembly(path.Value);
+        context.LoadAssembly(TextInterpolator.Expand(path.Value, context));
     }
 
     // Документные настройки settings.xml. Глобальны для документа; несколько
@@ -455,6 +462,83 @@ public static class DefaultConfig
         context.Document.Settings.Apply(obj, context.Diagnostics, context.CurrentPosition, context.CurrentLength);
     }
 
+    [Directive("SET", /*lang=json*/ """{"name": "string", "value": "any"}""")]
+    public static void Set(BuilderContext context, DataValue argument)
+    {
+        if (argument is not ObjectValue obj
+            || !obj.Properties.TryGetValue("name", out var nameValue)
+            || !obj.Properties.TryGetValue("value", out var value))
+        {
+            context.Diagnostics.Warning(
+                "SET ожидает объект { name, value }.",
+                context.CurrentPosition,
+                null,
+                context.CurrentLength,
+                "docsrc.variable-argument");
+            return;
+        }
+
+        var name = BuiltinActions.AsString(nameValue).Trim();
+        if (name.Length == 0)
+        {
+            context.Diagnostics.Warning(
+                "SET: имя переменной не может быть пустым.",
+                context.CurrentPosition,
+                null,
+                context.CurrentLength,
+                "docsrc.variable-name");
+            return;
+        }
+
+        context.State[name] = value;
+    }
+
+    [Directive("GET", "\"string\"")]
+    public static void Get(BuilderContext context, DataValue argument)
+    {
+        var value = GetVariable(context, argument);
+        if (value is null)
+        {
+            return;
+        }
+
+        Text(context, value is StringValue stringValue
+            ? stringValue
+            : new StringValue(DataValueJson.ToCompactJson(value)));
+    }
+
+    [DirectiveValue("GET", "\"string\"")]
+    public static DataValue? GetValue(BuilderContext context, DataValue argument) =>
+        GetVariable(context, argument);
+
+    private static DataValue? GetVariable(BuilderContext context, DataValue argument)
+    {
+        var name = BuiltinActions.AsString(argument).Trim();
+        if (name.Length == 0)
+        {
+            context.Diagnostics.Warning(
+                "GET: имя переменной не может быть пустым.",
+                context.CurrentPosition,
+                null,
+                context.CurrentLength,
+                "docsrc.variable-name");
+            return null;
+        }
+
+        if (context.State.TryGetValue(name, out var stored) && stored is not null)
+        {
+            return stored as DataValue ?? new StringValue(stored.ToString() ?? string.Empty);
+        }
+
+        context.Diagnostics.Warning(
+            $"GET: переменная «{name}» не определена.",
+            context.CurrentPosition,
+            null,
+            context.CurrentLength,
+            "docsrc.variable-not-found");
+        return null;
+    }
+
     [Directive("INCLUDE", "\"string\"")]
     public static void Include(BuilderContext context, DataValue argument)
     {
@@ -463,7 +547,7 @@ public static class DefaultConfig
             context.Diagnostics.Warning("INCLUDE ожидает путь (строку).", context.CurrentPosition, null, context.CurrentLength);
             return;
         }
-        context.EvaluateInclude(path.Value);
+        context.EvaluateInclude(TextInterpolator.Expand(path.Value, context));
     }
 
     // Вставляет содержимое готового .docx как есть (body, стили, нумерацию,
@@ -485,7 +569,7 @@ public static class DefaultConfig
         AddIncludedDocument(context, path.Value, []);
     }
 
-    [Directive("INCLUDE_DOC", "{\"path\": \"string\"}")]
+    [Directive("INCLUDE_DOC", /*lang=json*/ """{"path": "string"}""")]
     public static void IncludeDocPath(BuilderContext context, DataValue argument)
     {
         if (argument is not ObjectValue obj
@@ -504,7 +588,7 @@ public static class DefaultConfig
         AddIncludedDocument(context, path.Value, []);
     }
 
-    [Directive("INCLUDE_DOC", "{\"path\": \"string\", \"replace\": [{\"old\": \"string\", \"new\": \"string\"}, \"...\"]}")]
+    [Directive("INCLUDE_DOC", /*lang=json*/ """{"path": "string", "replace": [{"old": "string", "new": "string"}, "..."]}""")]
     public static void IncludeDocReplaced(BuilderContext context, DataValue argument)
     {
         if (argument is not ObjectValue obj
@@ -571,7 +655,7 @@ public static class DefaultConfig
 
     private static void AddIncludedDocument(BuilderContext context, string path, IReadOnlyList<TextReplacement> replacements)
     {
-        var full = context.ResolvePath(path);
+        var full = context.ResolvePath(TextInterpolator.Expand(path, context));
         if (!context.FileExists(full))
         {
             context.Diagnostics.Warning(
@@ -626,8 +710,8 @@ public static class DefaultConfig
     // Мета-директива: Evaluator перехватывает её до обычного разрешения и
     // последовательно вызывает директиву dir с каждым элементом list.
     // Без map элемент передаётся как весь аргумент вызова.
-    [Directive("FOREACH", "{\"list\": \"string|array\", \"dir\": \"string\"}")]
-    [Directive("FOREACH", "{\"list\": \"object\", \"dir\": \"string\"}")]
+    [Directive("FOREACH", /*lang=json*/ """{"list": "string|array", "dir": "string"}""")]
+    [Directive("FOREACH", /*lang=json*/ """{"list": "object", "dir": "string"}""")]
     public static void ForEach(BuilderContext context, DataValue argument)
     {
         // Реальная работа выполняется в Evaluator.EvaluateForEach.
@@ -635,8 +719,8 @@ public static class DefaultConfig
 
     // С map для каждого элемента собирается объект: "#" — сам элемент,
     // "#.field" — поле элемента; "$" по-прежнему ссылается на корень #-макроса.
-    [Directive("FOREACH", "{\"list\": \"string|array\", \"dir\": \"string\", \"map\": \"object\"}")]
-    [Directive("FOREACH", "{\"list\": \"object\", \"dir\": \"string\", \"map\": \"object\"}")]
+    [Directive("FOREACH", /*lang=json*/ """{"list": "string|array", "dir": "string", "map": "object"}""")]
+    [Directive("FOREACH", /*lang=json*/ """{"list": "object", "dir": "string", "map": "object"}""")]
     public static void ForEachMapped(BuilderContext context, DataValue argument)
     {
         // Реальная работа выполняется в Evaluator.EvaluateForEach.
@@ -685,7 +769,7 @@ public static class DefaultConfig
         context.SilencedWarnings.Add(code.Value.Trim());
     }
 
-    [Directive("SILENCE_WARNING", "[\"string\", \"...\"]")]
+    [Directive("SILENCE_WARNING", /*lang=json*/ """["string", "..."]""")]
     public static void SilenceWarnings(BuilderContext context, DataValue argument)
     {
         if (argument is not ArrayValue array)
@@ -733,10 +817,10 @@ public static class DefaultConfig
     }
 
     // Устаревшая форма без caption сохранена для совместимости.
-    [Directive("UL", "[\"string|array\", \"...\"]")]
+    [Directive("UL", /*lang=json*/ """["string|array", "..."]""")]
     public static void Ul(BuilderContext context, DataValue argument) => context.Document.Add(ListModelBuilder.Build(null, argument, context));
 
-    [Directive("UL", "{\"caption\": \"string\", \"data\": [\"string|array\", \"...\"]}")]
+    [Directive("UL", /*lang=json*/ """{"caption": "string", "data": ["string|array", "..."]}""")]
     public static void UlCaptioned(BuilderContext context, DataValue argument)
     {
         if (argument is not ObjectValue obj)
@@ -755,11 +839,11 @@ public static class DefaultConfig
         context.Document.Add(ListModelBuilder.Build(caption, data, context));
     }
 
-    [Directive("OL", "[\"string|array\", \"...\"]")]
+    [Directive("OL", /*lang=json*/ """["string|array", "..."]""")]
     public static void Ol(BuilderContext context, DataValue argument) =>
         context.Document.Add(ListModelBuilder.BuildOrdered(null, argument, context));
 
-    [Directive("OL", "{\"caption\": \"string\", \"data\": [\"string|array\", \"...\"]}")]
+    [Directive("OL", /*lang=json*/ """{"caption": "string", "data": ["string|array", "..."]}""")]
     public static void OlCaptioned(BuilderContext context, DataValue argument)
     {
         if (argument is not ObjectValue obj)
@@ -783,9 +867,11 @@ public static class DefaultConfig
     {
         var obj = argument as ObjectValue;
         string? path = argument is StringValue pathValue
-            ? pathValue.Value
+            ? TextInterpolator.Expand(pathValue.Value, context)
             : obj is not null
-                ? ReadStringOption(obj, "path", string.Empty, context)
+                ? TextInterpolator.Expand(
+                    ReadStringOption(obj, "path", string.Empty, context),
+                    context)
                 : null;
 
         if (string.IsNullOrWhiteSpace(path))
@@ -1344,43 +1430,43 @@ public static class DefaultConfig
                 return new CitationArguments(id.Value.Trim(), null, null, null);
 
             case ObjectValue obj:
-            {
-                var id = obj.Properties.TryGetValue("id", out var idValue)
-                    ? BuiltinActions.AsString(idValue).Trim()
-                    : obj.Properties.TryGetValue("name", out var nameValue)
-                        ? BuiltinActions.AsString(nameValue).Trim()
-                        : string.Empty;
-
-                if (id.Length == 0)
                 {
-                    context.Diagnostics.Warning(
-                        "CITE: поле id обязательно.",
-                        context.CurrentPosition,
-                        null,
-                        context.CurrentLength,
-                        "docsrc.cite-id");
-                    return null;
-                }
+                    var id = obj.Properties.TryGetValue("id", out var idValue)
+                        ? BuiltinActions.AsString(idValue).Trim()
+                        : obj.Properties.TryGetValue("name", out var nameValue)
+                            ? BuiltinActions.AsString(nameValue).Trim()
+                            : string.Empty;
 
-                foreach (var key in obj.Properties.Keys)
-                {
-                    if (key is not ("id" or "name" or "page" or "figure" or "table"))
+                    if (id.Length == 0)
                     {
                         context.Diagnostics.Warning(
-                            $"CITE: неизвестное поле «{key}».",
+                            "CITE: поле id обязательно.",
                             context.CurrentPosition,
                             null,
                             context.CurrentLength,
-                            "docsrc.cite-field");
+                            "docsrc.cite-id");
+                        return null;
                     }
-                }
 
-                return new CitationArguments(
-                    id,
-                    ReadCitationOption(obj, "page"),
-                    ReadCitationOption(obj, "figure"),
-                    ReadCitationOption(obj, "table"));
-            }
+                    foreach (var key in obj.Properties.Keys)
+                    {
+                        if (key is not ("id" or "name" or "page" or "figure" or "table"))
+                        {
+                            context.Diagnostics.Warning(
+                                $"CITE: неизвестное поле «{key}».",
+                                context.CurrentPosition,
+                                null,
+                                context.CurrentLength,
+                                "docsrc.cite-field");
+                        }
+                    }
+
+                    return new CitationArguments(
+                        id,
+                        ReadCitationOption(obj, "page"),
+                        ReadCitationOption(obj, "figure"),
+                        ReadCitationOption(obj, "table"));
+                }
 
             default:
                 context.Diagnostics.Warning(
@@ -1406,9 +1492,9 @@ public static class DefaultConfig
 
     [Directive("BIBLIO", "[]")]
     [Directive("BIBLIO", "\"string\"")]
-    [Directive("BIBLIO", "{\"header\": \"string\"}")]
-    [Directive("BIBLIO", "{\"sources_path\": \"string\"}")]
-    [Directive("BIBLIO", "{\"sources_path\": \"string\", \"header\": \"string\"}")]
+    [Directive("BIBLIO", /*lang=json*/ """{"header": "string"}""")]
+    [Directive("BIBLIO", /*lang=json*/ """{"sources_path": "string"}""")]
+    [Directive("BIBLIO", /*lang=json*/ """{"sources_path": "string", "header": "string"}""")]
     public static void Bibliography(BuilderContext context, DataValue argument)
     {
         string? sourcesPath = null;
@@ -1435,7 +1521,9 @@ public static class DefaultConfig
 
             if (obj.Properties.TryGetValue("sources_path", out var path))
             {
-                sourcesPath = BuiltinActions.AsString(path);
+                sourcesPath = TextInterpolator.Expand(
+                    BuiltinActions.AsString(path),
+                    context);
             }
             if (obj.Properties.TryGetValue("header", out var headerValue))
             {
@@ -1707,39 +1795,39 @@ public static class DefaultConfig
             switch (item)
             {
                 case ArrayValue pair when pair.Items.Count >= 2:
-                {
-                    var name = ExpandWherePart(pair.Items[0], context);
-                    var description = ExpandWherePart(pair.Items[1], context);
-                    if (name.Length > 0 && description.Length > 0)
                     {
-                        parts.Add($"{name} – {description.TrimEnd(';', '.', ',')}");
+                        var name = ExpandWherePart(pair.Items[0], context);
+                        var description = ExpandWherePart(pair.Items[1], context);
+                        if (name.Length > 0 && description.Length > 0)
+                        {
+                            parts.Add($"{name} – {description.TrimEnd(';', '.', ',')}");
+                        }
+                        break;
                     }
-                    break;
-                }
 
                 case ObjectValue obj
                     when obj.Properties.TryGetValue("name", out var nameValue)
                          && obj.Properties.TryGetValue("description", out var descriptionValue):
-                {
-                    var name = ExpandWherePart(nameValue, context);
-                    var description = ExpandWherePart(descriptionValue, context);
-                    if (name.Length > 0 && description.Length > 0)
                     {
-                        parts.Add($"{name} – {description.TrimEnd(';', '.', ',')}");
+                        var name = ExpandWherePart(nameValue, context);
+                        var description = ExpandWherePart(descriptionValue, context);
+                        if (name.Length > 0 && description.Length > 0)
+                        {
+                            parts.Add($"{name} – {description.TrimEnd(';', '.', ',')}");
+                        }
+                        break;
                     }
-                    break;
-                }
 
                 case StringValue single:
-                {
-                    var expanded = LatexOmml.ExpandSymbols(
-                        TextInterpolator.Expand(single.Value, context)).Trim();
-                    if (expanded.Length > 0)
                     {
-                        parts.Add(expanded.TrimEnd(';', '.', ','));
+                        var expanded = LatexOmml.ExpandSymbols(
+                            TextInterpolator.Expand(single.Value, context)).Trim();
+                        if (expanded.Length > 0)
+                        {
+                            parts.Add(expanded.TrimEnd(';', '.', ','));
+                        }
+                        break;
                     }
-                    break;
-                }
 
                 default:
                     context.Diagnostics.Warning(
@@ -2044,7 +2132,7 @@ public static class DefaultConfig
             context.Diagnostics.Warning("CODE ожидает путь (строку).", context.CurrentPosition, null, context.CurrentLength);
             return;
         }
-        var full = context.ResolvePath(path.Value);
+        var full = context.ResolvePath(TextInterpolator.Expand(path.Value, context));
         if (!context.FileExists(full))
         {
             context.Diagnostics.Warning($"Файл кода не найден: {full}", context.CurrentPosition, null, context.CurrentLength);
@@ -2324,7 +2412,7 @@ public static class DefaultConfig
     public static void SpecialHeading(BuilderContext context, DataValue argument) =>
         AddSpecialHeading(context, BuiltinActions.AsString(argument), "specialHeading");
 
-    [Directive("HS", "{\"text\": \"string\"}")]
+    [Directive("HS", /*lang=json*/ """{"text": "string"}""")]
     public static void SpecialHeadingText(BuilderContext context, DataValue argument)
     {
         if (argument is ObjectValue obj
@@ -2342,7 +2430,7 @@ public static class DefaultConfig
             "docsrc.hs-argument");
     }
 
-    [Directive("HS", "{\"text\": \"string\", \"case\": \"string\"}")]
+    [Directive("HS", /*lang=json*/ """{"text": "string", "case": "string"}""")]
     public static void SpecialHeadingCase(BuilderContext context, DataValue argument)
     {
         if (argument is not ObjectValue obj
@@ -2420,7 +2508,7 @@ public static class DefaultConfig
     // first_page — логический номер первой страницы документа,
     // skip_first — сколько первых страниц не показывать.
     // Первая страница после директивы получает номер first_page + skip_first.
-    [Directive("PAGE_NUMBER", "{\"first_page\": \"int\", \"skip_first\": \"int\"}")]
+    [Directive("PAGE_NUMBER", /*lang=json*/ """{"first_page": "int", "skip_first": "int"}""")]
     public static void PageNumber(BuilderContext context, DataValue argument)
     {
         if (argument is not ObjectValue obj
@@ -2467,7 +2555,7 @@ public static class DefaultConfig
     private static bool TryNonNegativeInt(DataValue value, out int result) =>
         int.TryParse(BuiltinActions.AsString(value), out result) && result >= 0;
 
-    [Directive("STYLE", "{\"type\": \"string\", \"text\": \"string\"}")]
+    [Directive("STYLE", /*lang=json*/ """{"type": "string", "text": "string"}""")]
     public static void Style(BuilderContext context, DataValue argument)
     {
         if (argument is not ObjectValue obj)
@@ -2483,7 +2571,7 @@ public static class DefaultConfig
 
     // Композитор: первый элемент — стиль абзаца, остальные — модификаторы текста.
     // @STYLE{"type": ["center", "bold"], "text": "..."} == Центр + Полужирный.
-    [Directive("STYLE", "{\"type\": [\"string\", \"...\"], \"text\": \"string\"}")]
+    [Directive("STYLE", /*lang=json*/ """{"type": ["string", "..."], "text": "string"}""")]
     public static void StyleComposed(BuilderContext context, DataValue argument)
     {
         if (argument is not ObjectValue obj
@@ -2537,7 +2625,7 @@ public static class DefaultConfig
     public static DataValue TextValue(BuilderContext context, DataValue argument) =>
         new StringValue(BuiltinActions.AsString(argument));
 
-    [DirectiveValue("STYLE", "{\"type\": \"string\", \"text\": \"string\"}")]
+    [DirectiveValue("STYLE", /*lang=json*/ """{"type": "string", "text": "string"}""")]
     public static DataValue StyleValue(BuilderContext context, DataValue argument)
     {
         if (argument is not ObjectValue obj)
@@ -2551,7 +2639,7 @@ public static class DefaultConfig
                 : string.Empty);
     }
 
-    [DirectiveValue("STYLE", "{\"type\": [\"string\", \"...\"], \"text\": \"string\"}")]
+    [DirectiveValue("STYLE", /*lang=json*/ """{"type": ["string", "..."], "text": "string"}""")]
     public static DataValue StyleComposedValue(BuilderContext context, DataValue argument) =>
         StyleValue(context, argument);
 
@@ -2562,7 +2650,7 @@ public static class DefaultConfig
         return type is null ? null : new StringValue(context.PeekReferenceId(type));
     }
 
-    [DirectiveValue("PEEK_ID", "{\"type\": \"string\", \"skip\": \"int\"}")]
+    [DirectiveValue("PEEK_ID", /*lang=json*/ """{"type": "string", "skip": "int"}""")]
     public static DataValue? PeekIdSkippedValue(BuilderContext context, DataValue argument)
     {
         if (argument is not ObjectValue obj)
@@ -2595,7 +2683,7 @@ public static class DefaultConfig
         return type is null ? null : new StringValue(context.NewReferenceId(type, null));
     }
 
-    [DirectiveValue("NEW_ID", "{\"type\": \"string\", \"name\": \"string\"}")]
+    [DirectiveValue("NEW_ID", /*lang=json*/ """{"type": "string", "name": "string"}""")]
     public static DataValue? NewIdNamedValue(BuilderContext context, DataValue argument)
     {
         if (argument is not ObjectValue obj)
@@ -2610,8 +2698,8 @@ public static class DefaultConfig
         return new StringValue(context.NewReferenceId(type, name));
     }
 
-    [DirectiveValue("REF_ID", "{\"type\": \"string\", \"name\": \"string\"}")]
-    [DirectiveValue("REF_ID", "{\"type\": \"string\", \"id\": \"string\"}")]
+    [DirectiveValue("REF_ID", /*lang=json*/ """{"type": "string", "name": "string"}""")]
+    [DirectiveValue("REF_ID", /*lang=json*/ """{"type": "string", "id": "string"}""")]
     public static DataValue? RefIdValue(BuilderContext context, DataValue argument)
     {
         if (argument is not ObjectValue obj)
@@ -2633,13 +2721,13 @@ public static class DefaultConfig
     /// @REF{"type":"appendix","name":"..."} возвращает готовую подпись:
     /// «приложение А», «таблица 2.1», «рисунок 2.3».
     /// </summary>
-    [DirectiveValue("REF", "{\"type\": \"string\", \"name\": \"string\"}")]
-    [DirectiveValue("REF", "{\"type\": \"string\", \"id\": \"string\"}")]
+    [DirectiveValue("REF", /*lang=json*/ """{"type": "string", "name": "string"}""")]
+    [DirectiveValue("REF", /*lang=json*/ """{"type": "string", "id": "string"}""")]
     public static DataValue? RefValue(BuilderContext context, DataValue argument) =>
         FormatReference(context, argument) is { } text ? new StringValue(text) : null;
 
-    [Directive("REF", "{\"type\": \"string\", \"name\": \"string\"}")]
-    [Directive("REF", "{\"type\": \"string\", \"id\": \"string\"}")]
+    [Directive("REF", /*lang=json*/ """{"type": "string", "name": "string"}""")]
+    [Directive("REF", /*lang=json*/ """{"type": "string", "id": "string"}""")]
     public static void Ref(BuilderContext context, DataValue argument)
     {
         if (FormatReference(context, argument) is { } text)
@@ -2685,11 +2773,11 @@ public static class DefaultConfig
     /// header: строка или объект {"text": "...", "width": "вес"}.
     /// Ячейка — строка или объект {"text": "...", "meta": {"colSpan": "2", ...}}.
     /// </summary>
-    [Directive("TABLE", "{\"header\": [\"string|object\", \"...\"], \"rows\": [[\"string|object\", \"...\"], \"...\"], \"meta\": \"object\"}")]
-    [Directive("TABLE", "{\"header\": [\"string|object\", \"...\"], \"rows\": [[\"string|object\", \"...\"], \"...\"], \"caption\": \"string\"}")]
-    [Directive("TABLE", "{\"header\": [\"string|object\", \"...\"], \"rows\": [[\"string|object\", \"...\"], \"...\"], \"caption\": \"string\", \"name\": \"string\"}")]
-    [Directive("TABLE", "{\"header\": [\"string|object\", \"...\"], \"rows\": [[\"string|object\", \"...\"], \"...\"], \"meta\": \"object\", \"caption\": \"string\"}")]
-    [Directive("TABLE", "{\"header\": [\"string|object\", \"...\"], \"rows\": [[\"string|object\", \"...\"], \"...\"], \"meta\": \"object\", \"caption\": \"string\", \"name\": \"string\"}")]
+    [Directive("TABLE", /*lang=json*/ """{"header": ["string|object", "..."], "rows": [["string|object", "..."], "..."], "meta": "object"}""")]
+    [Directive("TABLE", /*lang=json*/ """{"header": ["string|object", "..."], "rows": [["string|object", "..."], "..."], "caption": "string"}""")]
+    [Directive("TABLE", /*lang=json*/ """{"header": ["string|object", "..."], "rows": [["string|object", "..."], "..."], "caption": "string", "name": "string"}""")]
+    [Directive("TABLE", /*lang=json*/ """{"header": ["string|object", "..."], "rows": [["string|object", "..."], "..."], "meta": "object", "caption": "string"}""")]
+    [Directive("TABLE", /*lang=json*/ """{"header": ["string|object", "..."], "rows": [["string|object", "..."], "..."], "meta": "object", "caption": "string", "name": "string"}""")]
     public static void Table(BuilderContext context, DataValue argument)
     {
         var block = TableModelBuilder.Build(argument, context);
@@ -2707,7 +2795,7 @@ public static class DefaultConfig
         Text(context, new StringValue(context.PeekReferenceId(type)));
     }
 
-    [Directive("PEEK_ID", "{\"type\": \"string\", \"skip\": \"int\"}")]
+    [Directive("PEEK_ID", /*lang=json*/ """{"type": "string", "skip": "int"}""")]
     public static void PeekIdSkipped(BuilderContext context, DataValue argument)
     {
         if (argument is not ObjectValue obj)
@@ -2747,7 +2835,7 @@ public static class DefaultConfig
         Text(context, new StringValue(context.NewReferenceId(type, null)));
     }
 
-    [Directive("NEW_ID", "{\"type\": \"string\", \"name\": \"string\"}")]
+    [Directive("NEW_ID", /*lang=json*/ """{"type": "string", "name": "string"}""")]
     public static void NewIdNamed(BuilderContext context, DataValue argument)
     {
         if (argument is not ObjectValue obj)
@@ -2763,8 +2851,8 @@ public static class DefaultConfig
         Text(context, new StringValue(context.NewReferenceId(type, name)));
     }
 
-    [Directive("REF_ID", "{\"type\": \"string\", \"name\": \"string\"}")]
-    [Directive("REF_ID", "{\"type\": \"string\", \"id\": \"string\"}")]
+    [Directive("REF_ID", /*lang=json*/ """{"type": "string", "name": "string"}""")]
+    [Directive("REF_ID", /*lang=json*/ """{"type": "string", "id": "string"}""")]
     public static void RefId(BuilderContext context, DataValue argument)
     {
         if (argument is not ObjectValue obj)

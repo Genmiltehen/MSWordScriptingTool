@@ -55,6 +55,14 @@ public static class GlobResolver
             return new ArrayValue([]);
         }
 
+        pattern = TextInterpolator.Expand(pattern, context);
+        if (!string.IsNullOrWhiteSpace(directory))
+        {
+            directory = TextInterpolator.Expand(directory, context);
+        }
+
+        context.WarnIfAmbiguousPath(pattern);
+
         // Совместимость со старым флагом: recursive без ** означает,
         // что шаблон нужно искать на любом уровне вложенности.
         if (recursive && !pattern.Contains("**", StringComparison.Ordinal))

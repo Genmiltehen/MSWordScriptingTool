@@ -233,6 +233,36 @@ JSON-строки `@TEXT"..."`:
 - Размер страницы, поля и ориентация — не `settings.xml`, для них будет
   отдельная директива секции.
 
+### SET {"name": "string", "value": "any"} / GET "string"
+
+Документные переменные. `@SET` сохраняет значение, `@GET` возвращает его.
+Значение может быть строкой, объектом или массивом.
+
+```docsrc
+@SET{"name": "repo_base", "value": "D:/work/project"}
+@SET{"name": "title", "value": "Курсовая работа"}
+
+@TEXT"Тема: %GET"title"%"
+@FIGURE{
+  "path": "%GET"repo_base"%/pictures/Chapter1/UIDetailed1.png",
+  "caption": "Интерфейс",
+  "id": "ui"
+}
+```
+
+- `@GET` — value-директива: в тексте `%{@GET"name"}` или `%GET"name"%`.
+- Неизвестная переменная — `docsrc.variable-not-found`; выражение остаётся
+  текстом.
+- Пустое имя — `docsrc.variable-name`.
+- Повторный `@SET` с тем же именем перезаписывает значение.
+- `@SET` ничего не печатает.
+- `@GET` раскрывается в путях `@FIGURE`, `@IMAGE`, `@LISTING`, `@CODE`,
+  `@INCLUDE`, `@INCLUDE_DOC`, `@GLOB`, `@BIBLIO sources_path`.
+- Хорошая практика: задать корень проекта и не писать `../` в путях.
+  Любой путь с сегментом `..` даёт warning
+  `docsrc.potentially-ambiguous-path`; вместо него используйте
+  `@SET`/`@GET`.
+
 ### INCLUDE {"path": "string"}
 
 Буквально втавляет содержание другого .docsrc документа для последующего вычисления. При вычислении мгновенно вычисляется целиком.
