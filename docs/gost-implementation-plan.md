@@ -353,8 +353,9 @@ public sealed class DocumentSettings
 - Диагностика «код вне приложения», «фрагмент > 0,5 страницы».
 
 **Статус этапа 2:** реализованы `@OL`/`@UL` с маркерами `а)`/`1)` и проверками,
-`@TABLE` с подписью, `columnNumbers`, `vAlign`, `borders`, `rowHeight`,
-`cantSplit`, `align`, `width` и разрывом по `splitAfter`, `@FIGURE` в ядре
+`@TABLE` с подписью, `vAlign`, `borders`, `rowHeight`, `cantSplit`, `align`,
+`width`, разрывами `splitAfter`/`breakAfterRows` и авто-нумерацией граф,
+`@FIGURE` в ядре
 (ширина, поворот, легенда, `number:none`, `keepNext`), `@LISTING`
 (подпись, `numbers`, `font`, `lines`, `encoding`, `stripEmpty`, `columns`,
 `replace_tab`), `@APPENDIX`/`@APPENDIX_SECTION` и `@GLOB`.
@@ -368,8 +369,10 @@ public sealed class DocumentSettings
   ячеек по умолчанию, а не сдвиг таблицы;
 - стиль колонки задаётся в `header[].meta`; приоритет: ячейка → колонка →
   таблица → глобальный;
-- `columnNumbers` — второй ряд после шапки, обычным текстом; при `splitAfter`
-  повторяется только он, основная шапка — нет;
+- `splitAfter` и `breakAfterRows` задают равномерные или произвольные
+  разрывы таблицы; ряд номеров граф добавляется автоматически только у
+  разорванной таблицы и повторяется на новой странице (основная шапка — нет);
+  `columnNumbers` устарел;
 - приложение оформляется тремя абзацами: метка (центр, полужирный, Caps),
   тип (центр), название (центр, полужирный), с пробельными строками;
 - пустые строки — `BlankBlock`; соседние бланки сливаются по максимуму

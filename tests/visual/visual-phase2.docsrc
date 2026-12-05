@@ -52,7 +52,6 @@
     "align": "center",
     "width": "90",
     "borders": "grid",
-    "columnNumbers": "true",
     "splitAfter": "2",
     "cantSplit": "true"
   }

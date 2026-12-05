@@ -43,6 +43,8 @@
 | `signature-mismatch` у `@TABLE` | нет `meta` и `caption` | добавить `meta` или `caption` |
 | Две подписи таблицы | `#TABLE_CAPTION` + `caption` | оставить `caption` |
 | `table-order-column` | графа «№ п/п» | убрать графу |
+| `table-break` | неверные позиции `breakAfterRows` | положительные номера строк данных, меньше их количества |
+| `table-column-numbers` | устаревшее `columnNumbers` | удалить; нумерация включается разрывами |
 | Рисунок без номера | `number: "none"` | убрать `number` |
 | Код вне приложения | `@CODE`/`@LISTING` в теле | `@APPENDIX` + `@LISTING` или `@SILENCE_WARNING` |
 | Дубль пути в листинге | путь и в `file`, и в `caption` | путь один раз |

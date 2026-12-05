@@ -80,6 +80,8 @@ SuppressWarnings → Render
 | `figure-path`, `figure-not-found` | путь к изображению |
 | `figure-width`, `figure-rotation`, `figure-field` | параметры `FIGURE` |
 | `table` | catch-all проблем `TABLE` |
+| `table-break` | неверный `breakAfterRows` или конфликт со `splitAfter` |
+| `table-column-numbers` | устаревшее `columnNumbers`; нумерация теперь автоматическая |
 | `formula-latex` | неподдерживаемая LaTeX-команда |
 | `formula-statement`, `formula-where`, `formula-empty`, `formula-field` | параметры формулы |
 | `formula-inline` | незакрытая `!latex[...]` |
