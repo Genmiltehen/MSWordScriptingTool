@@ -115,9 +115,9 @@ public static class GlobResolver
             var glob = Glob.Parse(pattern, GlobDialect.Standard);
             var files = glob
                 .EnumerateFiles(baseDirectory, GlobPathFormat.FullPath)
-                .Select(path => Path.GetRelativePath(context.CurrentSourceDirectory, path).Replace('\\', '/'))
+                .Select(path => Path.GetFullPath(path).Replace('\\', '/'))
                 .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
-                .Select(path => (DataValue)new StringValue(path))
+                .Select(path => (DataValue)new PathValue(path))
                 .ToList();
 
             return new ArrayValue(files);

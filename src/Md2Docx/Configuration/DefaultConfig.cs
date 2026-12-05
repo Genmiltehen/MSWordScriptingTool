@@ -276,7 +276,7 @@ public static partial class DefaultConfig
             .With(
                 new StyleParagraphProperties(
                     new KeepNext(),
-                    new Indentation { Left = "0", FirstLine = DefaultConfig.FirstLineIndentTwips.ToString() },
+                    new Indentation { Left = "0", FirstLine = FirstLineIndentTwips.ToString() },
                     new Justification { Val = JustificationValues.Left }));
 
         yield return ParagraphStyle("ImageCaption", "Рисунок", "Normal")
@@ -511,10 +511,7 @@ public static partial class DefaultConfig
         AddBlank(context);
     }
 
-    private static AppendixOptions? ReadAppendixOptions(
-        BuilderContext context,
-        DataValue argument,
-        string directiveName)
+    private static AppendixOptions? ReadAppendixOptions(BuilderContext context, DataValue argument, string directiveName)
     {
         if (argument is not ObjectValue obj)
         {
@@ -608,28 +605,14 @@ public static partial class DefaultConfig
         AddAppendixHeader(context, options, letter);
     }
 
-    private static void AddAppendixHeader(
-        BuilderContext context,
-        AppendixOptions options,
-        string letter)
+    private static void AddAppendixHeader(BuilderContext context, AppendixOptions options, string letter)
     {
-        var labelRuns = new List<TextRun>
-        {
-            new($"Приложение {letter}")
-        };
-        var titleRuns = BuiltinActions.CreateRuns(
-            context,
-            NormalizeHeadingTitle(context, TextInterpolator.Expand(options.Title, context)));
-        if (titleRuns.Count == 0)
-        {
-            titleRuns.Add(new TextRun(string.Empty));
-        }
+        List<TextRun> labelRuns = [new($"Приложение {letter}")];
+        var titleRuns = BuiltinActions.CreateRuns(context, NormalizeHeadingTitle(context, TextInterpolator.Expand(options.Title, context)));
+        if (titleRuns.Count == 0) titleRuns.Add(new TextRun(string.Empty));
 
         var typeRuns = new List<TextRun>();
-        if (options.Type.Length > 0)
-        {
-            typeRuns.Add(new TextRun($"({options.Type})"));
-        }
+        if (options.Type.Length > 0) typeRuns.Add(new TextRun($"({options.Type})"));
 
         if (options.Font is { Length: > 0 })
         {
@@ -792,10 +775,10 @@ public static partial class DefaultConfig
     {
         if (value is StringValue text)
         {
-            var expanded = LatexOmml.ExpandSymbols(
-                TextInterpolator.Expand(text.Value, context)).Trim();
-            if (expanded.Length == 0) return null;
-            return expanded.StartsWith("где ", StringComparison.OrdinalIgnoreCase)
+            var expanded = LatexOmml.ExpandSymbols(TextInterpolator.Expand(text.Value, context)).Trim();
+            return expanded.Length == 0
+                ? null
+                : expanded.StartsWith("где ", StringComparison.OrdinalIgnoreCase)
                 ? expanded
                 : "где " + expanded;
         }
@@ -906,10 +889,7 @@ public static partial class DefaultConfig
             : context.DeferReference("formula", name);
     }
 
-    private static List<string> ApplyLineRange(
-        List<string> lines,
-        string raw,
-        BuilderContext context)
+    private static List<string> ApplyLineRange(List<string> lines, string raw, BuilderContext context)
     {
         var parts = raw.Split('-', 2, StringSplitOptions.TrimEntries);
         if (!int.TryParse(parts[0], out var start) || start < 1)
@@ -936,7 +916,7 @@ public static partial class DefaultConfig
             return lines;
         }
 
-        return lines.Skip(start - 1).Take(end - start + 1).ToList();
+        return [.. lines.Skip(start - 1).Take(end - start + 1)];
     }
 
     private static string ReadStringOption(

@@ -1,8 +1,5 @@
-using DocumentFormat.OpenXml;
-using DocumentFormat.OpenXml.Wordprocessing;
 using Md2Docx.Evaluation;
 using Md2Docx.Language;
-using Md2Docx.Rendering;
 using StringValue = Md2Docx.Language.StringValue;
 
 namespace Md2Docx.Configuration;

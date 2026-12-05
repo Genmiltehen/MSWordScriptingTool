@@ -71,7 +71,7 @@ public static class SignatureValidator
 {
     private static readonly HashSet<string> KnownTypes = new(StringComparer.Ordinal)
     {
-        "string", "int", "float", "bool", "array", "object", "any"
+        "string", "path", "int", "float", "bool", "array", "object", "any"
     };
 
     /// <summary>Проверка сигнатуры на этапе definitions; неизвестные типы дают warning.</summary>
@@ -149,6 +149,7 @@ public static class SignatureValidator
     private static bool MatchesSingleType(string type, DataValue value, SignatureNode? recursiveRoot) => type switch
     {
         "string" => value is StringValue,
+        "path" => value is StringValue,
         "int" => value is StringValue s && int.TryParse(s.Value, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out _),
         "float" => value is StringValue s && double.TryParse(s.Value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out _),
         "bool" => value is StringValue s && bool.TryParse(s.Value, out _),

@@ -1,8 +1,5 @@
-using DocumentFormat.OpenXml;
-using DocumentFormat.OpenXml.Wordprocessing;
 using Md2Docx.Evaluation;
 using Md2Docx.Language;
-using Md2Docx.Rendering;
 using StringValue = Md2Docx.Language.StringValue;
 
 namespace Md2Docx.Configuration;
@@ -55,11 +52,11 @@ public static partial class DefaultConfig
         context.Document.Add(ListModelBuilder.BuildOrdered(caption, data, context));
     }
 
-    [Directive("FIGURE", "\"string|object\"")]
+    [Directive("FIGURE", "\"path|object\"")]
     public static void Figure(BuilderContext context, DataValue argument)
     {
         var obj = argument as ObjectValue;
-        string? path = argument is StringValue pathValue
+        var path = argument is StringValue pathValue
             ? TextInterpolator.Expand(pathValue.Value, context)
             : obj is not null
                 ? TextInterpolator.Expand(
@@ -234,7 +231,7 @@ public static partial class DefaultConfig
         }
     }
 
-    [Directive("IMAGE", "\"string|object\"")]
+    [Directive("IMAGE", "\"path|object\"")]
     public static void Image(BuilderContext context, DataValue argument)
     {
         var path = PathFrom(argument, context);
@@ -249,7 +246,7 @@ public static partial class DefaultConfig
         context.Document.Add(new ImageBlock(full));
     }
 
-    [Directive("LISTING", "\"string|object\"")]
+    [Directive("LISTING", "\"path|object\"")]
     public static void Listing(BuilderContext context, DataValue argument)
     {
         var path = PathFrom(argument, context);
@@ -308,14 +305,14 @@ public static partial class DefaultConfig
         var stripEmpty = ReadBoolOption(obj, "stripEmpty", false, context);
         if (stripEmpty)
         {
-            lines = lines.Where(line => line.Trim().Length > 0).ToList();
+            lines = [.. lines.Where(line => line.Trim().Length > 0)];
         }
 
         var replaceTab = ReadIntOption(obj, "replace_tab", 0, context);
         if (replaceTab > 0)
         {
             var spaces = new string(' ', replaceTab);
-            lines = lines.Select(line => line.Replace("\t", spaces)).ToList();
+            lines = [.. lines.Select(line => line.Replace("\t", spaces))];
         }
 
         if (obj?.Properties.TryGetValue("lines", out var rangeValue) == true)
@@ -361,7 +358,7 @@ public static partial class DefaultConfig
             new CodeOptions(numbers, columns)));
     }
 
-    [Directive("CODE", "\"string\"")]
+    [Directive("CODE", "\"path\"")]
     public static void Code(BuilderContext context, DataValue argument)
     {
         if (argument is not StringValue path)

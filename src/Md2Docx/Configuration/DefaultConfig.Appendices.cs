@@ -1,9 +1,6 @@
 using DocumentFormat.OpenXml;
-using DocumentFormat.OpenXml.Wordprocessing;
 using Md2Docx.Evaluation;
 using Md2Docx.Language;
-using Md2Docx.Rendering;
-using StringValue = Md2Docx.Language.StringValue;
 
 namespace Md2Docx.Configuration;
 
@@ -173,10 +170,7 @@ public static partial class DefaultConfig
         }
     }
 
+    // Разрыв страницы внутри приложения без смены буквы и счётчиков.
     [Directive("APPENDIX_SECTION", /*lang=json*/ """[]""")]
-    public static void AppendixSection(BuilderContext context, DataValue argument)
-    {
-        // Разрыв страницы внутри приложения без смены буквы и счётчиков.
-        AddPageBreak(context);
-    }
+    public static void AppendixSection(BuilderContext context, DataValue argument) => AddPageBreak(context);
 }

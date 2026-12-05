@@ -1,8 +1,5 @@
-using DocumentFormat.OpenXml;
-using DocumentFormat.OpenXml.Wordprocessing;
 using Md2Docx.Evaluation;
 using Md2Docx.Language;
-using Md2Docx.Rendering;
 using StringValue = Md2Docx.Language.StringValue;
 
 namespace Md2Docx.Configuration;
@@ -64,20 +61,12 @@ public static partial class DefaultConfig
         new StringValue(BuiltinActions.AsString(argument));
 
     [DirectiveValue("STYLE", /*lang=json*/ """{"type": "string", "text": "string"}""")]
-    public static DataValue StyleValue(BuilderContext context, DataValue argument)
-    {
-        if (argument is not ObjectValue obj)
-        {
-            return new StringValue(string.Empty);
-        }
-
-        return new StringValue(
-            obj.Properties.TryGetValue("text", out var text)
+    public static DataValue StyleValue(BuilderContext context, DataValue argument) => argument is not ObjectValue obj
+            ? new StringValue(string.Empty)
+            : new StringValue(obj.Properties.TryGetValue("text", out var text)
                 ? BuiltinActions.AsString(text)
                 : string.Empty);
-    }
 
     [DirectiveValue("STYLE", /*lang=json*/ """{"type": ["string", "..."], "text": "string"}""")]
-    public static DataValue StyleComposedValue(BuilderContext context, DataValue argument) =>
-        StyleValue(context, argument);
+    public static DataValue StyleComposedValue(BuilderContext context, DataValue argument) => StyleValue(context, argument);
 }

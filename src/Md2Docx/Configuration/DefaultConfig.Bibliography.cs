@@ -1,8 +1,5 @@
-using DocumentFormat.OpenXml;
-using DocumentFormat.OpenXml.Wordprocessing;
 using Md2Docx.Evaluation;
 using Md2Docx.Language;
-using Md2Docx.Rendering;
 using StringValue = Md2Docx.Language.StringValue;
 
 namespace Md2Docx.Configuration;
@@ -71,8 +68,8 @@ public static partial class DefaultConfig
     [Directive("BIBLIO", /*lang=json*/ """[]""")]
     [Directive("BIBLIO", "\"string\"")]
     [Directive("BIBLIO", /*lang=json*/ """{"header": "string"}""")]
-    [Directive("BIBLIO", /*lang=json*/ """{"sources_path": "string"}""")]
-    [Directive("BIBLIO", /*lang=json*/ """{"sources_path": "string", "header": "string"}""")]
+    [Directive("BIBLIO", /*lang=json*/ """{"sources_path": "path"}""")]
+    [Directive("BIBLIO", /*lang=json*/ """{"sources_path": "path", "header": "string"}""")]
     public static void Bibliography(BuilderContext context, DataValue argument)
     {
         string? sourcesPath = null;

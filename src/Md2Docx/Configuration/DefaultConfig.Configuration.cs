@@ -1,8 +1,5 @@
-using DocumentFormat.OpenXml;
-using DocumentFormat.OpenXml.Wordprocessing;
 using Md2Docx.Evaluation;
 using Md2Docx.Language;
-using Md2Docx.Rendering;
 using StringValue = Md2Docx.Language.StringValue;
 
 namespace Md2Docx.Configuration;
@@ -11,7 +8,7 @@ public static partial class DefaultConfig
 {
     // Загружает пользовательскую сборку с директивами и стилями. По правилам
     // языка @LOAD разрешён только в начале документа; это проверяет Evaluator.
-    [Directive("LOAD", "\"string\"")]
+    [Directive("LOAD", "\"path\"")]
     public static void Load(BuilderContext context, DataValue argument)
     {
         if (argument is not StringValue path || string.IsNullOrWhiteSpace(path.Value))
@@ -96,7 +93,7 @@ public static partial class DefaultConfig
     public static DataValue? GetValue(BuilderContext context, DataValue argument) =>
         GetVariable(context, argument);
 
-    [Directive("INCLUDE", "\"string\"")]
+    [Directive("INCLUDE", "\"path\"")]
     public static void Include(BuilderContext context, DataValue argument)
     {
         if (argument is not StringValue path)
@@ -109,7 +106,7 @@ public static partial class DefaultConfig
 
     // Вставляет содержимое готового .docx как есть (body, стили, нумерацию,
     // изображения и гиперссылки), с необязательными заменами текста.
-    [Directive("INCLUDE_DOC", "\"string\"")]
+    [Directive("INCLUDE_DOC", "\"path\"")]
     public static void IncludeDoc(BuilderContext context, DataValue argument)
     {
         if (argument is not StringValue path)
@@ -126,7 +123,7 @@ public static partial class DefaultConfig
         AddIncludedDocument(context, path.Value, []);
     }
 
-    [Directive("INCLUDE_DOC", /*lang=json*/ """{"path": "string"}""")]
+    [Directive("INCLUDE_DOC", /*lang=json*/ """{"path": "path"}""")]
     public static void IncludeDocPath(BuilderContext context, DataValue argument)
     {
         if (argument is not ObjectValue obj
@@ -145,7 +142,7 @@ public static partial class DefaultConfig
         AddIncludedDocument(context, path.Value, []);
     }
 
-    [Directive("INCLUDE_DOC", /*lang=json*/ """{"path": "string", "replace": [{"old": "string", "new": "string"}, "..."]}""")]
+    [Directive("INCLUDE_DOC", /*lang=json*/ """{"path": "path", "replace": [{"old": "string", "new": "string"}, "..."]}""")]
     public static void IncludeDocReplaced(BuilderContext context, DataValue argument)
     {
         if (argument is not ObjectValue obj

@@ -6,9 +6,17 @@ public abstract record DataValue
     public static implicit operator DataValue(string value) => new StringValue(value);
 }
 
-public sealed record StringValue(string Value) : DataValue
+public record StringValue(string Value) : DataValue
 {
     public override string ToString() => Value;
+}
+
+/// <summary>Строка, полученная директивой работы с путями.</summary>
+public sealed record PathValue : StringValue
+{
+    public PathValue(string value) : base(value)
+    {
+    }
 }
 
 public sealed record ArrayValue(IReadOnlyList<DataValue> Items) : DataValue;

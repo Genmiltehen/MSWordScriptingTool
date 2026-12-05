@@ -1,8 +1,5 @@
-using DocumentFormat.OpenXml;
-using DocumentFormat.OpenXml.Wordprocessing;
 using Md2Docx.Evaluation;
 using Md2Docx.Language;
-using Md2Docx.Rendering;
 using StringValue = Md2Docx.Language.StringValue;
 
 namespace Md2Docx.Configuration;
@@ -58,7 +55,7 @@ public static partial class DefaultConfig
             ? FormatWhere(whereValue, context)
             : null;
 
-        string? omml = null;
+        string? omml;
         if (obj.Properties.TryGetValue("statement", out var statement))
         {
             omml = BuildStatementOmml(context, statement);
