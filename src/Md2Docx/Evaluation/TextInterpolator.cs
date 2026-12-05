@@ -10,9 +10,9 @@ namespace Md2Docx.Evaluation;
 /// </summary>
 public static class TextInterpolator
 {
-    public static string Expand(string text, BuilderContext context)
+    public static string Expand(string text, BuilderContext context, int depth = 0)
     {
-        if (string.IsNullOrEmpty(text) || context.ValueEvaluator is null)
+        if (string.IsNullOrEmpty(text) || context.ValueEvaluator is null || depth > 16)
         {
             return text;
         }
@@ -58,7 +58,7 @@ public static class TextInterpolator
                         out var invocation,
                         out var end))
                 {
-                    AppendValue(text, i, end, invocation!, context, sb);
+                    AppendValue(text, i, end, invocation!, context, sb, depth);
                     i = end;
                     continue;
                 }
@@ -85,7 +85,7 @@ public static class TextInterpolator
                         context.CurrentLength,
                         out var invocation))
                 {
-                    AppendValue(text, i, shortcutEnd, invocation!, context, sb);
+                    AppendValue(text, i, shortcutEnd, invocation!, context, sb, depth);
                     i = shortcutEnd;
                     continue;
                 }
@@ -102,17 +102,46 @@ public static class TextInterpolator
         return sb.ToString();
     }
 
+    /// <summary>
+    /// Раскрывает вложенные %{...} в строковых значениях JSON-аргумента
+    /// внешней интерполяции. Нужно для конструкций вида
+    /// %{@PATH_RELATIVE_TO{"path": "#", "base": "%{@GET"base"}"}}.
+    /// </summary>
+    private static DataValue ExpandNested(DataValue value, BuilderContext context, int depth)
+    {
+        if (depth > 16)
+        {
+            return value;
+        }
+
+        return value switch
+        {
+            PathValue path => new PathValue(Expand(path.Value, context, depth)),
+            StringValue text => new StringValue(Expand(text.Value, context, depth)),
+            ArrayValue array => new ArrayValue(
+                [.. array.Items.Select(item => ExpandNested(item, context, depth))]),
+            ObjectValue obj => new ObjectValue(
+                obj.Properties.ToDictionary(
+                    pair => pair.Key,
+                    pair => ExpandNested(pair.Value, context, depth),
+                    StringComparer.Ordinal)),
+            _ => value
+        };
+    }
+
     private static void AppendValue(
         string text,
         int start,
         int end,
         InterpolationInvocation invocation,
         BuilderContext context,
-        StringBuilder sb)
+        StringBuilder sb,
+        int depth)
     {
+        var expandedArgument = ExpandNested(invocation.Argument, context, depth + 1);
         var expression = new InvokeExpression(
             invocation.Name,
-            invocation.Argument,
+            expandedArgument,
             context.CurrentPosition,
             Length: invocation.Length,
             ArgumentResolved: true);

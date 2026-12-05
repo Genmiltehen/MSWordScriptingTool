@@ -19,7 +19,9 @@ internal static class SignatureFormatter
 
     public static IReadOnlyList<string> ParameterNames(SignatureNode signature) => signature switch
     {
-        SignatureObject obj => obj.Properties.Keys.ToList(),
+        SignatureObject obj => obj.Properties.Keys
+            .Select(key => key.TrimEnd('?'))
+            .ToList(),
         SignatureArray array => array.Items.Select((_, i) => $"[{i}]").ToList(),
         _ => []
     };
@@ -90,13 +92,14 @@ internal static class DirectiveDescriptions
         | --- | --- |
         | `list` | литеральный массив **или** путь к массиву в корне ввода (`"$.files"`). |
         | `dir` | имя директивы строкой; `@` необязателен. Можно указать `#`-макрос. |
-        | `map` | необязательный шаблон аргумента для каждого элемента. |
+        | `map` | необязательный шаблон аргумента: объект, строка или массив. |
 
         В `map` два корня: `#` — текущий элемент (`"#"`, `"#.field"`), `$` — корень ввода
         макроса, внутри которого вызван `FOREACH`. Оба маркера работают в одной строке:
         `"$.base/#"` даёт путь из параметра макроса и имени файла, `"$.pre_caption #:"` —
         подпись. `"##"` и `"$$"` — литеральные маркеры. Вложенные массивы и объекты обходятся
-        рекурсивно. Без `map` элемент передаётся целиком.
+        рекурсивно. Если `map` — строка/массив, результат становится всем аргументом вызова;
+        после `#`/`$` раскрываются `%{...}`. Без `map` элемент передаётся целиком.
 
         ```docsrc
         #LIST_FILES{"base": "string", "paths": ["string", "..."], "pre_caption": "string"}

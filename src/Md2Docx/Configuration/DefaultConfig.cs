@@ -455,6 +455,21 @@ public static partial class DefaultConfig
         return null;
     }
 
+    private static DataValue ExpandStateValue(BuilderContext context, DataValue value) =>
+        value switch
+        {
+            PathValue path => new PathValue(TextInterpolator.Expand(path.Value, context)),
+            StringValue text => new StringValue(TextInterpolator.Expand(text.Value, context)),
+            ArrayValue array => new ArrayValue(
+                [.. array.Items.Select(item => ExpandStateValue(context, item))]),
+            ObjectValue obj => new ObjectValue(
+                obj.Properties.ToDictionary(
+                    pair => pair.Key,
+                    pair => ExpandStateValue(context, pair.Value),
+                    StringComparer.Ordinal)),
+            _ => value
+        };
+
     private static void AddIncludedDocument(BuilderContext context, string path, IReadOnlyList<TextReplacement> replacements)
     {
         var full = context.ResolvePath(TextInterpolator.Expand(path, context));

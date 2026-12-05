@@ -208,15 +208,50 @@ public static class SignatureValidator
             return false;
         }
 
-        if (!signature.AllowAdditionalProperties && obj.Properties.Count != signature.Properties.Count)
+        var allowed = new HashSet<string>(StringComparer.Ordinal);
+        var required = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var key in signature.Properties.Keys)
         {
-            return false;
+            var optional = key.EndsWith('?');
+            var name = optional ? key[..^1] : key;
+            allowed.Add(name);
+            if (!optional)
+            {
+                required.Add(name);
+            }
+        }
+
+        if (!signature.AllowAdditionalProperties)
+        {
+            foreach (var key in obj.Properties.Keys)
+            {
+                if (!allowed.Contains(key))
+                {
+                    return false;
+                }
+            }
+        }
+
+        foreach (var name in required)
+        {
+            if (!obj.Properties.ContainsKey(name))
+            {
+                return false;
+            }
         }
 
         foreach (var pair in signature.Properties)
         {
-            if (!obj.Properties.TryGetValue(pair.Key, out var actual)) return false;
-            if (!Matches(pair.Value, actual, signature)) return false;
+            var optional = pair.Key.EndsWith('?');
+            var name = optional ? pair.Key[..^1] : pair.Key;
+            if (obj.Properties.TryGetValue(name, out var actual))
+            {
+                if (!Matches(pair.Value, actual, signature)) return false;
+            }
+            else if (!optional)
+            {
+                return false;
+            }
         }
 
         return true;

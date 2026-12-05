@@ -27,7 +27,21 @@ public static partial class DefaultConfig
 
     // Документные настройки settings.xml. Глобальны для документа; несколько
     // вызовов объединяются, последнее значение ключа побеждает.
-    [Directive("SETTINGS", "object")]
+    [Directive("SETTINGS", /*lang=json*/ """
+        {
+          "language?": "string",
+          "compatibilityMode?": "int",
+          "autoHyphenation?": "bool",
+          "hyphenationZone?": "int",
+          "consecutiveHyphenLimit?": "int",
+          "doNotHyphenateCaps?": "bool",
+          "updateFieldsOnOpen?": "bool",
+          "defaultTabStop?": "int",
+          "evenAndOddHeaders?": "bool",
+          "mirrorMargins?": "bool",
+          "compatibility?": "object"
+        }
+        """)]
     public static void Settings(BuilderContext context, DataValue argument)
     {
         if (argument is not ObjectValue obj)
@@ -72,7 +86,7 @@ public static partial class DefaultConfig
             return;
         }
 
-        context.State[name] = value;
+        context.State[name] = ExpandStateValue(context, value);
     }
 
     [Directive("GET", "\"string\"")]
@@ -230,19 +244,17 @@ public static partial class DefaultConfig
 
     // Мета-директива: Evaluator перехватывает её до обычного разрешения и
     // последовательно вызывает директиву dir с каждым элементом list.
-    // Без map элемент передаётся как весь аргумент вызова.
-    [Directive("FOREACH", /*lang=json*/ """{"list": "string|array", "dir": "string"}""")]
-    [Directive("FOREACH", /*lang=json*/ """{"list": "object", "dir": "string"}""")]
+    // map — шаблон аргумента (#/$, строка/массив/объект); без map элемент
+    // передаётся как весь аргумент вызова. Тип map намеренно "any":
+    // структура зависит от целевой директивы и элемента списка.
+    [Directive("FOREACH", /*lang=json*/ """
+        {
+          "list": "string|array|object",
+          "dir": "string",
+          "map?": "any"
+        }
+        """)]
     public static void ForEach(BuilderContext context, DataValue argument)
-    {
-        // Реальная работа выполняется в Evaluator.EvaluateForEach.
-    }
-
-    // С map для каждого элемента собирается объект: "#" — сам элемент,
-    // "#.field" — поле элемента; "$" по-прежнему ссылается на корень #-макроса.
-    [Directive("FOREACH", /*lang=json*/ """{"list": "string|array", "dir": "string", "map": "object"}""")]
-    [Directive("FOREACH", /*lang=json*/ """{"list": "object", "dir": "string", "map": "object"}""")]
-    public static void ForEachMapped(BuilderContext context, DataValue argument)
     {
         // Реальная работа выполняется в Evaluator.EvaluateForEach.
     }
@@ -306,7 +318,14 @@ public static partial class DefaultConfig
         }
     }
 
-    [DirectiveValue("GLOB", "\"string|object\"")]
+    [DirectiveValue("GLOB", "\"string\"")]
+    [DirectiveValue("GLOB", /*lang=json*/ """
+        {
+          "pattern": "string",
+          "dir?": "path",
+          "recursive?": "bool"
+        }
+        """)]
     public static DataValue? Glob(BuilderContext context, DataValue argument) =>
         GlobResolver.Resolve(context, argument);
 }

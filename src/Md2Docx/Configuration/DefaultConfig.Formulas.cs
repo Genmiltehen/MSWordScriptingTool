@@ -10,7 +10,18 @@ public static partial class DefaultConfig
     public static void FormulaLatex(BuilderContext context, DataValue argument) =>
         AddFormula(context, BuiltinActions.AsString(argument), null, true, null);
 
-    [Directive("FORMULA", "\"object\"")]
+    [Directive("FORMULA", /*lang=json*/ """
+        {
+          "latex?": "string",
+          "formula?": "string",
+          "text?": "string",
+          "statement?": "any",
+          "id?": "string",
+          "name?": "string",
+          "number?": "string",
+          "where?": "string|array"
+        }
+        """)]
     public static void Formula(BuilderContext context, DataValue argument)
     {
         if (argument is not ObjectValue obj)
@@ -92,14 +103,14 @@ public static partial class DefaultConfig
     }
 
     [DirectiveValue("FORMULA_REF", "\"string\"")]
-    [DirectiveValue("FORMULA_REF", "object")]
+    [DirectiveValue("FORMULA_REF", /*lang=json*/ """{"name?": "string", "id?": "string"}""")]
     public static DataValue? FormulaRefValue(BuilderContext context, DataValue argument) =>
         ResolveFormulaRef(context, argument) is { } id
             ? new StringValue($"({id})")
             : null;
 
     [Directive("FORMULA_REF", "\"string\"")]
-    [Directive("FORMULA_REF", "object")]
+    [Directive("FORMULA_REF", /*lang=json*/ """{"name?": "string", "id?": "string"}""")]
     public static void FormulaRef(BuilderContext context, DataValue argument)
     {
         if (ResolveFormulaRef(context, argument) is { } id)

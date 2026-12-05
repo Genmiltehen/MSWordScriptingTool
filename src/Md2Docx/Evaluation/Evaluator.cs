@@ -713,16 +713,8 @@ public sealed class Evaluator : IIncludeEvaluator, IValueEvaluator, IAssemblyLoa
         DataValue? map = null;
         if (obj.Properties.TryGetValue("map", out var mapValue))
         {
-            if (mapValue is not ObjectValue)
-            {
-                _context.Diagnostics.Warning(
-                    "FOREACH: поле map должно быть объектом {\"поле\": \"$\"}.",
-                    expression.Position,
-                    _sourceName,
-                    expression.Length,
-                    "docsrc.foreach-map");
-                return;
-            }
+            // map — шаблон любого типа: строка/массив/объект. Структура зависит
+            // от целевой директивы, поэтому здесь нет проверки на объект.
             map = mapValue;
         }
 
@@ -751,24 +743,26 @@ public sealed class Evaluator : IIncludeEvaluator, IValueEvaluator, IAssemblyLoa
         DataValue root,
         InvokeExpression expression)
     {
-        if (map is not ObjectValue template)
+        if (map is ObjectValue template)
         {
-            return element;
+            var properties = new Dictionary<string, DataValue>(StringComparer.Ordinal);
+            foreach (var pair in template.Properties)
+            {
+                properties[pair.Key] = ApplyMapValue(
+                    pair.Value, element, root, expression, expand: false);
+            }
+            return new ObjectValue(properties);
         }
 
-        var properties = new Dictionary<string, DataValue>(StringComparer.Ordinal);
-        foreach (var pair in template.Properties)
-        {
-            properties[pair.Key] = ApplyMapValue(pair.Value, element, root, expression);
-        }
-        return new ObjectValue(properties);
+        return ApplyMapValue(map, element, root, expression, expand: true);
     }
 
     private DataValue ApplyMapValue(
         DataValue value,
         DataValue element,
         DataValue root,
-        InvokeExpression expression)
+        InvokeExpression expression,
+        bool expand)
     {
         switch (value)
         {
@@ -787,11 +781,20 @@ public sealed class Evaluator : IIncludeEvaluator, IValueEvaluator, IAssemblyLoa
             case StringValue stringValue:
                 // В одной строке могут участвовать оба корня: "$" (ввод макроса)
                 // и "#" (текущий элемент), например "$.base/#".
-                return new StringValue(ApplyMapString(stringValue.Value, element, root, expression));
+                // Для необъектного map строка становится всем аргументом,
+                // поэтому после подстановки раскрываем %{...}.
+                {
+                    var mapped = ApplyMapString(
+                        stringValue.Value, element, root, expression);
+                    return new StringValue(expand
+                        ? TextInterpolator.Expand(mapped, _context)
+                        : mapped);
+                }
 
             case ArrayValue array:
                 return new ArrayValue([
-                    .. array.Items.Select(i => ApplyMapValue(i, element, root, expression))
+                    .. array.Items.Select(i => ApplyMapValue(
+                        i, element, root, expression, expand))
                 ]);
 
             case ObjectValue obj:
@@ -799,7 +802,8 @@ public sealed class Evaluator : IIncludeEvaluator, IValueEvaluator, IAssemblyLoa
                     var properties = new Dictionary<string, DataValue>(StringComparer.Ordinal);
                     foreach (var pair in obj.Properties)
                     {
-                        properties[pair.Key] = ApplyMapValue(pair.Value, element, root, expression);
+                        properties[pair.Key] = ApplyMapValue(
+                            pair.Value, element, root, expression, expand);
                     }
                     return new ObjectValue(properties);
                 }

@@ -72,14 +72,13 @@ public static class InterpolationParser
         var i = contentStart;
         SkipWhitespace(text, ref i, contentEnd);
 
-        if (i >= contentEnd || text[i] != '@')
+        // Допускаем обе записи: %{@ИМЯ ...} и %{ИМЯ ...}.
+        if (i >= contentEnd)
         {
-            if (requireAt)
-            {
-                return SyntaxError(diagnostics, position, source, sourceLength, "Ожидалась директива вида @ИМЯ.");
-            }
+            return SyntaxError(diagnostics, position, source, sourceLength, "Ожидалась директива вида @ИМЯ.");
         }
-        else
+
+        if (text[i] == '@')
         {
             i++;
         }

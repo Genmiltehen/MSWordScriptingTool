@@ -34,7 +34,13 @@ public static partial class DefaultConfig
         AddColumns(context, count, 1.25, false);
     }
 
-    [Directive("COLUMNS", "\"object\"")]
+    [Directive("COLUMNS", /*lang=json*/ """
+        {
+          "count?": "int",
+          "space?": "float",
+          "separator?": "bool"
+        }
+        """)]
     public static void ColumnsObject(BuilderContext context, DataValue argument)
     {
         if (argument is not ObjectValue obj)

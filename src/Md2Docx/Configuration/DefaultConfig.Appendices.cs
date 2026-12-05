@@ -6,7 +6,16 @@ namespace Md2Docx.Configuration;
 
 public static partial class DefaultConfig
 {
-    [Directive("APPENDIX", "object")]
+    [Directive("APPENDIX", /*lang=json*/ """
+        {
+          "id?": "string",
+          "name?": "string",
+          "letter?": "string",
+          "title": "string",
+          "type?": "string",
+          "font?": "int"
+        }
+        """)]
     public static void Appendix(BuilderContext context, DataValue argument)
     {
         var options = ReadAppendixOptions(context, argument, "APPENDIX");
@@ -18,8 +27,26 @@ public static partial class DefaultConfig
         RenderAppendix(context, options);
     }
 
-    [Directive("REGISTER_APPENDIX", "object")]
-    [Directive("REGISTER_APENDIX", "object")]
+    [Directive("REGISTER_APPENDIX", /*lang=json*/ """
+        {
+          "id?": "string",
+          "name?": "string",
+          "letter?": "string",
+          "title": "string",
+          "type?": "string",
+          "font?": "int"
+        }
+        """)]
+    [Directive("REGISTER_APENDIX", /*lang=json*/ """
+        {
+          "id?": "string",
+          "name?": "string",
+          "letter?": "string",
+          "title": "string",
+          "type?": "string",
+          "font?": "int"
+        }
+        """)]
     public static void RegisterAppendix(BuilderContext context, DataValue argument)
     {
         if (context.CapturingAppendix is not null || context.ConstructingAppendix)

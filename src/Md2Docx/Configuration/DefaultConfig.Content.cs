@@ -52,7 +52,24 @@ public static partial class DefaultConfig
         context.Document.Add(ListModelBuilder.BuildOrdered(caption, data, context));
     }
 
-    [Directive("FIGURE", "\"path|object\"")]
+    [Directive("FIGURE", "\"path\"")]
+    [Directive("FIGURE", /*lang=json*/ """
+        {
+          "path": "path",
+          "caption?": "string",
+          "id?": "string",
+          "name?": "string",
+          "width?": "string",
+          "rotate?": "int",
+          "rotation?": "int",
+          "legend?": "string",
+          "number?": "string",
+          "keepNext?": "bool",
+          "newPage?": "bool",
+          "pageBreak?": "bool",
+          "blank?": "bool"
+        }
+        """)]
     public static void Figure(BuilderContext context, DataValue argument)
     {
         var obj = argument as ObjectValue;
@@ -231,7 +248,8 @@ public static partial class DefaultConfig
         }
     }
 
-    [Directive("IMAGE", "\"path|object\"")]
+    [Directive("IMAGE", "\"path\"")]
+    [Directive("IMAGE", /*lang=json*/ """{"path": "path"}""")]
     public static void Image(BuilderContext context, DataValue argument)
     {
         var path = PathFrom(argument, context);
@@ -246,7 +264,20 @@ public static partial class DefaultConfig
         context.Document.Add(new ImageBlock(full));
     }
 
-    [Directive("LISTING", "\"path|object\"")]
+    [Directive("LISTING", "\"path\"")]
+    [Directive("LISTING", /*lang=json*/ """
+        {
+          "path": "path",
+          "caption?": "string",
+          "font?": "int",
+          "numbers?": "bool",
+          "lines?": "string",
+          "encoding?": "string",
+          "stripEmpty?": "bool",
+          "columns?": "int",
+          "replace_tab?": "int"
+        }
+        """)]
     public static void Listing(BuilderContext context, DataValue argument)
     {
         var path = PathFrom(argument, context);
@@ -380,11 +411,29 @@ public static partial class DefaultConfig
     /// header: строка или объект {"text": "...", "width": "вес"}.
     /// Ячейка — строка или объект {"text": "...", "meta": {"colSpan": "2", ...}}.
     /// </summary>
-    [Directive("TABLE", /*lang=json*/ """{"header": ["string|object", "..."], "rows": [["string|object", "..."], "..."], "meta": "object"}""")]
-    [Directive("TABLE", /*lang=json*/ """{"header": ["string|object", "..."], "rows": [["string|object", "..."], "..."], "caption": "string"}""")]
-    [Directive("TABLE", /*lang=json*/ """{"header": ["string|object", "..."], "rows": [["string|object", "..."], "..."], "caption": "string", "name": "string"}""")]
-    [Directive("TABLE", /*lang=json*/ """{"header": ["string|object", "..."], "rows": [["string|object", "..."], "..."], "meta": "object", "caption": "string"}""")]
-    [Directive("TABLE", /*lang=json*/ """{"header": ["string|object", "..."], "rows": [["string|object", "..."], "..."], "meta": "object", "caption": "string", "name": "string"}""")]
+    // header/rows item — string|object: объединение строки и вложенного
+    // объекта нельзя выразить одним значением сигнатуры.
+    [Directive("TABLE", /*lang=json*/ """
+        {
+          "header": ["string|object", "..."],
+          "rows": [["string|object", "..."], "..."],
+          "meta?": {
+            "style?": "string",
+            "align?": "string",
+            "vAlign?": "string",
+            "width?": "string",
+            "borders?": "string",
+            "rowHeight?": "string",
+            "columnNumbers?": "string",
+            "cantSplit?": "string",
+            "splitAfter?": "int",
+            "caption?": "string",
+            "name?": "string"
+          },
+          "caption?": "string",
+          "name?": "string"
+        }
+        """)]
     public static void Table(BuilderContext context, DataValue argument)
     {
         var block = TableModelBuilder.Build(argument, context);

@@ -6,7 +6,32 @@ namespace Md2Docx.Configuration;
 
 public static partial class DefaultConfig
 {
-    [Directive("SOURCE", "object")]
+    [Directive("SOURCE", /*lang=json*/ """
+        {
+          "id": "string",
+          "text?": "string",
+          "type?": "string",
+          "authors?": "string|array",
+          "title?": "string",
+          "subtitle?": "string",
+          "edition?": "string",
+          "place?": "string",
+          "publisher?": "string",
+          "year?": "string",
+          "pages?": "string",
+          "volume?": "string",
+          "part?": "string",
+          "journal?": "string",
+          "issue?": "string",
+          "url?": "string",
+          "accessed?": "string",
+          "editors?": "string|array",
+          "compilers?": "string|array",
+          "organization?": "string",
+          "designation?": "string",
+          "effective?": "string"
+        }
+        """)]
     public static void Source(BuilderContext context, DataValue argument)
     {
         if (argument is not ObjectValue source)
@@ -43,7 +68,15 @@ public static partial class DefaultConfig
     }
 
     [DirectiveValue("CITE", "\"string\"")]
-    [DirectiveValue("CITE", "object")]
+    [DirectiveValue("CITE", /*lang=json*/ """
+        {
+          "id?": "string",
+          "name?": "string",
+          "page?": "string",
+          "figure?": "string",
+          "table?": "string"
+        }
+        """)]
     public static DataValue? CiteValue(BuilderContext context, DataValue argument) =>
         ReadCitation(context, argument) is { } citation
             ? new StringValue(context.CiteSource(
@@ -51,7 +84,15 @@ public static partial class DefaultConfig
             : null;
 
     [Directive("CITE", "\"string\"")]
-    [Directive("CITE", "object")]
+    [Directive("CITE", /*lang=json*/ """
+        {
+          "id?": "string",
+          "name?": "string",
+          "page?": "string",
+          "figure?": "string",
+          "table?": "string"
+        }
+        """)]
     public static void Cite(BuilderContext context, DataValue argument)
     {
         if (ReadCitation(context, argument) is { } citation)
