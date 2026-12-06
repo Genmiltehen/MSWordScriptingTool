@@ -1,0 +1,7 @@
+class Short
+{
+    static void Main()
+    {
+        Console.WriteLine("short");
+    }
+}

@@ -1,0 +1,160 @@
+// строка 01
+public void Method01() { Console.WriteLine("line 01"); }
+// строка 02
+public void Method02() { Console.WriteLine("line 02"); }
+// строка 03
+public void Method03() { Console.WriteLine("line 03"); }
+// строка 04
+public void Method04() { Console.WriteLine("line 04"); }
+// строка 05
+public void Method05() { Console.WriteLine("line 05"); }
+// строка 06
+public void Method06() { Console.WriteLine("line 06"); }
+// строка 07
+public void Method07() { Console.WriteLine("line 07"); }
+// строка 08
+public void Method08() { Console.WriteLine("line 08"); }
+// строка 09
+public void Method09() { Console.WriteLine("line 09"); }
+// строка 10
+public void Method10() { Console.WriteLine("line 10"); }
+// строка 11
+public void Method11() { Console.WriteLine("line 11"); }
+// строка 12
+public void Method12() { Console.WriteLine("line 12"); }
+// строка 13
+public void Method13() { Console.WriteLine("line 13"); }
+// строка 14
+public void Method14() { Console.WriteLine("line 14"); }
+// строка 15
+public void Method15() { Console.WriteLine("line 15"); }
+// строка 16
+public void Method16() { Console.WriteLine("line 16"); }
+// строка 17
+public void Method17() { Console.WriteLine("line 17"); }
+// строка 18
+public void Method18() { Console.WriteLine("line 18"); }
+// строка 19
+public void Method19() { Console.WriteLine("line 19"); }
+// строка 20
+public void Method20() { Console.WriteLine("line 20"); }
+// строка 21
+public void Method21() { Console.WriteLine("line 21"); }
+// строка 22
+public void Method22() { Console.WriteLine("line 22"); }
+// строка 23
+public void Method23() { Console.WriteLine("line 23"); }
+// строка 24
+public void Method24() { Console.WriteLine("line 24"); }
+// строка 25
+public void Method25() { Console.WriteLine("line 25"); }
+// строка 26
+public void Method26() { Console.WriteLine("line 26"); }
+// строка 27
+public void Method27() { Console.WriteLine("line 27"); }
+// строка 28
+public void Method28() { Console.WriteLine("line 28"); }
+// строка 29
+public void Method29() { Console.WriteLine("line 29"); }
+// строка 30
+public void Method30() { Console.WriteLine("line 30"); }
+// строка 31
+public void Method31() { Console.WriteLine("line 31"); }
+// строка 32
+public void Method32() { Console.WriteLine("line 32"); }
+// строка 33
+public void Method33() { Console.WriteLine("line 33"); }
+// строка 34
+public void Method34() { Console.WriteLine("line 34"); }
+// строка 35
+public void Method35() { Console.WriteLine("line 35"); }
+// строка 36
+public void Method36() { Console.WriteLine("line 36"); }
+// строка 37
+public void Method37() { Console.WriteLine("line 37"); }
+// строка 38
+public void Method38() { Console.WriteLine("line 38"); }
+// строка 39
+public void Method39() { Console.WriteLine("line 39"); }
+// строка 40
+public void Method40() { Console.WriteLine("line 40"); }
+// строка 41
+public void Method41() { Console.WriteLine("line 41"); }
+// строка 42
+public void Method42() { Console.WriteLine("line 42"); }
+// строка 43
+public void Method43() { Console.WriteLine("line 43"); }
+// строка 44
+public void Method44() { Console.WriteLine("line 44"); }
+// строка 45
+public void Method45() { Console.WriteLine("line 45"); }
+// строка 46
+public void Method46() { Console.WriteLine("line 46"); }
+// строка 47
+public void Method47() { Console.WriteLine("line 47"); }
+// строка 48
+public void Method48() { Console.WriteLine("line 48"); }
+// строка 49
+public void Method49() { Console.WriteLine("line 49"); }
+// строка 50
+public void Method50() { Console.WriteLine("line 50"); }
+// строка 51
+public void Method51() { Console.WriteLine("line 51"); }
+// строка 52
+public void Method52() { Console.WriteLine("line 52"); }
+// строка 53
+public void Method53() { Console.WriteLine("line 53"); }
+// строка 54
+public void Method54() { Console.WriteLine("line 54"); }
+// строка 55
+public void Method55() { Console.WriteLine("line 55"); }
+// строка 56
+public void Method56() { Console.WriteLine("line 56"); }
+// строка 57
+public void Method57() { Console.WriteLine("line 57"); }
+// строка 58
+public void Method58() { Console.WriteLine("line 58"); }
+// строка 59
+public void Method59() { Console.WriteLine("line 59"); }
+// строка 60
+public void Method60() { Console.WriteLine("line 60"); }
+// строка 61
+public void Method61() { Console.WriteLine("line 61"); }
+// строка 62
+public void Method62() { Console.WriteLine("line 62"); }
+// строка 63
+public void Method63() { Console.WriteLine("line 63"); }
+// строка 64
+public void Method64() { Console.WriteLine("line 64"); }
+// строка 65
+public void Method65() { Console.WriteLine("line 65"); }
+// строка 66
+public void Method66() { Console.WriteLine("line 66"); }
+// строка 67
+public void Method67() { Console.WriteLine("line 67"); }
+// строка 68
+public void Method68() { Console.WriteLine("line 68"); }
+// строка 69
+public void Method69() { Console.WriteLine("line 69"); }
+// строка 70
+public void Method70() { Console.WriteLine("line 70"); }
+// строка 71
+public void Method71() { Console.WriteLine("line 71"); }
+// строка 72
+public void Method72() { Console.WriteLine("line 72"); }
+// строка 73
+public void Method73() { Console.WriteLine("line 73"); }
+// строка 74
+public void Method74() { Console.WriteLine("line 74"); }
+// строка 75
+public void Method75() { Console.WriteLine("line 75"); }
+// строка 76
+public void Method76() { Console.WriteLine("line 76"); }
+// строка 77
+public void Method77() { Console.WriteLine("line 77"); }
+// строка 78
+public void Method78() { Console.WriteLine("line 78"); }
+// строка 79
+public void Method79() { Console.WriteLine("line 79"); }
+// строка 80
+public void Method80() { Console.WriteLine("line 80"); }

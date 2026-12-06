@@ -1,0 +1,39 @@
+// Экспериментальная газетная вёрстка @NEWSPAPER_LISTING.
+// Проверить: длинный код, короткий код, широкие строки, 2 и 3 колонки.
+// Ожидается: код заполняет колонку до низа страницы, затем следующую;
+// после последней колонки — новая страница.
+
+@SILENCE_WARNING"docsrc.code-outside-appendix"
+
+@H1"Глава"
+@H2"Раздел"
+
+@TEXT"Длинный код, 2 колонки."
+@NEWSPAPER_LISTING{
+  "path": "newspaper-long.code",
+  "caption": "Длинный код",
+  "numbers": "true",
+  "columns": "2",
+  "font": "8"
+}
+@TEXT"После длинного кода."
+
+@H2"Короткий код"
+@TEXT"Короткий код, 3 колонки."
+@NEWSPAPER_LISTING{
+  "path": "newspaper-short.code",
+  "caption": "Короткий код",
+  "columns": "3",
+  "font": "8"
+}
+@TEXT"После короткого кода."
+
+@H2"Широкие строки"
+@TEXT"Широкие строки, 2 колонки."
+@NEWSPAPER_LISTING{
+  "path": "newspaper-wide.code",
+  "caption": "Широкие строки",
+  "columns": "2",
+  "font": "8"
+}
+@TEXT"Конец."

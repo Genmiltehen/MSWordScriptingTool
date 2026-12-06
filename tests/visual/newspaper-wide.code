@@ -1,0 +1,3 @@
+public void VeryWideMethodWithLongName(string firstParameter, string secondParameter, string thirdParameter) { Console.WriteLine(firstParameter + secondParameter + thirdParameter); }
+if (SomeVeryLongConditionName && AnotherVeryLongConditionName && ThirdVeryLongConditionName) { DoSomethingVeryImportant(); }
+var result = SomeLongFunctionName(firstArgument, secondArgument, thirdArgument, fourthArgument, fifthArgument);

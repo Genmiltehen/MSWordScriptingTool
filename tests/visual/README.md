@@ -54,6 +54,7 @@ m2docx tests/visual/visual-all.docsrc -o tests/visual/visual-all.docx
 | `visual-complex-table.docsrc` | `COMPLEX_TABLE`: двухуровневая шапка, rowSpan/colSpan в шапке, повтор шапки при разрыве |
 | `visual-header-align.docsrc` | Шапка таблицы всегда по центру независимо от `meta.align` и `align` ячеек шапки |
 | `visual-code-font.docsrc` | `@LISTING`: имя шрифта (`Times New Roman`) и числовой размер `10` |
+| `visual-newspaper-listing.docsrc` | Экспериментальный `@NEWSPAPER_LISTING`: длинный/короткий код и широкие строки в 2–3 газетных колонках |
 | `code-tabs.code` | Табы, пустые строки, отступы в листинге |
 
 ## Чек-лист
@@ -355,6 +356,17 @@ m2docx tests/visual/visual-all.docsrc -o tests/visual/visual-all.docx
 - [ ] `header[].meta.align` не сдвигает заголовки: шапка остаётся по центру.
 - [ ] `COMPLEX_TABLE`: `item-caption`/`parameters` тоже всегда по центру.
 - [ ] `visual-header-align.docsrc` проходит без warning'ов.
+
+### 23. NEWSPAPER_LISTING (эксперимент)
+
+- [ ] Длинный код в 2 колонки заполняет первую колонку до низа страницы,
+      затем переходит во вторую, затем на новую страницу.
+- [ ] После последней колонки следующий текст начинается с новой страницы.
+- [ ] Короткий код в 3 колонки: проверить, как Word распределяет строки.
+- [ ] Широкие строки: видно, где происходит перенос в колонке.
+- [ ] В Word у колоночных секций `TextColumns.Count` = 2 или 3.
+- [ ] `@LISTING` с `columns` не изменил старое поведение (таблица).
+- [ ] `visual-newspaper-listing.docsrc` проходит без warning'ов.
 
 ## Примечание: перенос после тире
 
