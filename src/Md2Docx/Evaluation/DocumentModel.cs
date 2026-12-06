@@ -132,7 +132,8 @@ public sealed record ListBlock(
 
 public sealed record CodeOptions(
     bool NumberLines = false,
-    int Columns = 1);
+    int Columns = 1,
+    string? FontFamily = null);
 
 public sealed record CodeBlock(
     string Text,

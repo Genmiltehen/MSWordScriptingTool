@@ -269,7 +269,7 @@ public static partial class DefaultConfig
         {
           "path": "path",
           "caption?": "string",
-          "font?": "int",
+          "font?": "string",
           "numbers?": "bool",
           "lines?": "string",
           "encoding?": "string",
@@ -364,13 +364,40 @@ public static partial class DefaultConfig
             columns = 1;
         }
 
-        var font = ReadStringOption(obj, "font", "8", context);
-        var styleKey = font switch
+        var font = ReadStringOption(obj, "font", "8", context).Trim();
+        string? fontFamily = null;
+        string styleKey;
+        switch (font)
         {
-            "10" or "11" => "codeBlock11", // 11 — устаревший псевдоним 10
-            "12" => "codeBlock12",
-            _ => "codeBlock"
-        };
+            case "10" or "11":
+                // 11 — устаревший псевдоним 10.
+                styleKey = "codeBlock11";
+                break;
+            case "12":
+                styleKey = "codeBlock12";
+                break;
+            case "8" or "":
+                styleKey = "codeBlock";
+                break;
+            default:
+                if (int.TryParse(font, out _))
+                {
+                    context.Diagnostics.Warning(
+                        $"LISTING: неизвестный размер шрифта «{font}»; используется 8.",
+                        context.CurrentPosition,
+                        null,
+                        context.CurrentLength,
+                        "docsrc.listing-font");
+                    styleKey = "codeBlock";
+                }
+                else
+                {
+                    // Не число — это имя семейства шрифта; размер остаётся 8.
+                    styleKey = "codeBlock";
+                    fontFamily = font;
+                }
+                break;
+        }
 
         if (obj?.Properties.TryGetValue("caption", out var captionValue) == true)
         {
@@ -386,7 +413,7 @@ public static partial class DefaultConfig
         context.Document.Add(new CodeBlock(
             string.Join("\n", lines),
             styleKey,
-            new CodeOptions(numbers, columns)));
+            new CodeOptions(numbers, columns, fontFamily)));
     }
 
     [Directive("CODE", "\"path\"")]

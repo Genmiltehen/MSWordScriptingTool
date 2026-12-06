@@ -1335,7 +1335,8 @@ public static class DocxRenderer
                 body.Append(BuildCodeParagraph(
                     block.StyleKey,
                     lines[index],
-                    options.NumberLines ? index + 1 : null));
+                    options.NumberLines ? index + 1 : null,
+                    options.FontFamily));
             }
         }
 
@@ -1387,7 +1388,8 @@ public static class DocxRenderer
                     cell.Append(BuildCodeParagraph(
                         block.StyleKey,
                         lines[index],
-                        options.NumberLines ? index + 1 : null));
+                        options.NumberLines ? index + 1 : null,
+                        options.FontFamily));
                 }
 
                 // Ячейка обязана содержать хотя бы один абзац.
@@ -1405,7 +1407,11 @@ public static class DocxRenderer
             body.Append(new Paragraph());
         }
 
-        private Paragraph BuildCodeParagraph(string? styleKey, string line, int? number)
+        private Paragraph BuildCodeParagraph(
+            string? styleKey,
+            string line,
+            int? number,
+            string? fontFamily = null)
         {
             var paragraph = NewParagraph(styleKey ?? "codeBlock");
 
@@ -1419,7 +1425,7 @@ public static class DocxRenderer
                         Val = TabStopValues.Right,
                         Position = 480
                     }));
-                paragraph.Append(new Run(new Text(
+                paragraph.Append(CodeRun(fontFamily, new Text(
                     value.ToString(System.Globalization.CultureInfo.InvariantCulture))
                 {
                     Space = SpaceProcessingModeValues.Preserve
@@ -1437,7 +1443,7 @@ public static class DocxRenderer
 
                 if (parts[i].Length > 0)
                 {
-                    paragraph.Append(new Run(new Text(parts[i])
+                    paragraph.Append(CodeRun(fontFamily, new Text(parts[i])
                     {
                         Space = SpaceProcessingModeValues.Preserve
                     }));
@@ -1445,6 +1451,23 @@ public static class DocxRenderer
             }
 
             return paragraph;
+        }
+
+        private static Run CodeRun(string? fontFamily, OpenXmlElement content)
+        {
+            var run = new Run();
+            if (!string.IsNullOrWhiteSpace(fontFamily))
+            {
+                run.Append(new RunProperties(new RunFonts
+                {
+                    Ascii = fontFamily,
+                    HighAnsi = fontFamily,
+                    ComplexScript = fontFamily
+                }));
+            }
+
+            run.Append(content);
+            return run;
         }
 
         private void WriteFormula(FormulaBlock block)
