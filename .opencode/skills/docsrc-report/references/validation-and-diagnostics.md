@@ -88,6 +88,7 @@ SuppressWarnings → Render
 | `formula-ref` | `FORMULA_REF` без `id`/`name` |
 | `listing-not-found` | файл листинга |
 | `listing-encoding`, `listing-lines`, `listing-columns`, `listing-option` | параметры листинга |
+| `listing-font` | числовой размер `font` не из 8/10/12 |
 
 ## Библиография
 

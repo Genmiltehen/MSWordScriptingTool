@@ -53,6 +53,7 @@ m2docx tests/visual/visual-all.docsrc -o tests/visual/visual-all.docx
 | `visual-table-breaks.docsrc` | `breakAfterRows` с произвольными позициями, авто-нумерация граф, целая таблица без номера граф |
 | `visual-complex-table.docsrc` | `COMPLEX_TABLE`: двухуровневая шапка, rowSpan/colSpan в шапке, повтор шапки при разрыве |
 | `visual-header-align.docsrc` | Шапка таблицы всегда по центру независимо от `meta.align` и `align` ячеек шапки |
+| `visual-code-font.docsrc` | `@LISTING`: имя шрифта (`Times New Roman`) и числовой размер `10` |
 | `code-tabs.code` | Табы, пустые строки, отступы в листинге |
 
 ## Чек-лист
@@ -167,6 +168,8 @@ m2docx tests/visual/visual-all.docsrc -o tests/visual/visual-all.docx
 ### 8. Код и листинги
 
 - [ ] Lucida Console, 8/10/12 пт (`font`: `8`/`10`/`12`).
+- [ ] Нечисловой `font` — имя семейства, размер остаётся 8.
+- [ ] `visual-code-font.docsrc` проходит без warning'ов.
 - [ ] Одинарный интервал, каждая строка отдельным абзацем.
 - [ ] `numbers` нумерует строки, номер выровнен по правому краю.
 - [ ] `replace_tab` заменяет табы на N пробелов.

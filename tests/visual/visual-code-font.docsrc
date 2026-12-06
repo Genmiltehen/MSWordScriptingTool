@@ -1,0 +1,22 @@
+// Проверка шрифта @LISTING: имя семейства и числовой размер.
+// Ожидается: без warning'ов.
+
+@SILENCE_WARNING"docsrc.code-outside-appendix"
+
+@H1"Глава"
+@H2"Раздел"
+
+@LISTING{
+  "path": "../sample.code",
+  "caption": "Times New Roman",
+  "font": "Times New Roman",
+  "columns": "2",
+  "replace_tab": "2",
+  "stripEmpty": "true"
+}
+
+@LISTING{
+  "path": "../sample.code",
+  "caption": "Размер 10",
+  "font": "10"
+}
