@@ -1,5 +1,7 @@
+using DocumentFormat.OpenXml.Wordprocessing;
 using Md2Docx.Evaluation;
 using Md2Docx.Language;
+using Md2Docx.Rendering;
 using StringValue = Md2Docx.Language.StringValue;
 
 namespace Md2Docx.Configuration;
@@ -278,7 +280,34 @@ public static partial class DefaultConfig
           "replace_tab?": "int"
         }
         """)]
-    public static void Listing(BuilderContext context, DataValue argument)
+    public static void Listing(BuilderContext context, DataValue argument) =>
+        AddListing(context, argument, newspaper: false);
+
+    /// <summary>
+    /// Экспериментальная газетная вёрстка листинга: код идёт абзацами
+    /// в секции Word с w:cols. После последней колонки начинается новая страница.
+    /// </summary>
+    [Directive("NEWSPAPER_LISTING", "\"path\"")]
+    [Directive("NEWSPAPER_LISTING", /*lang=json*/ """
+        {
+          "path": "path",
+          "caption?": "string",
+          "font?": "string|object",
+          "numbers?": "bool",
+          "lines?": "string",
+          "encoding?": "string",
+          "stripEmpty?": "bool",
+          "columns?": "int",
+          "replace_tab?": "int"
+        }
+        """)]
+    public static void NewspaperListing(BuilderContext context, DataValue argument) =>
+        AddListing(context, argument, newspaper: true);
+
+    private static void AddListing(
+        BuilderContext context,
+        DataValue argument,
+        bool newspaper)
     {
         var path = PathFrom(argument, context);
         if (string.IsNullOrWhiteSpace(path))
@@ -352,11 +381,39 @@ public static partial class DefaultConfig
         }
 
         var numbers = ReadBoolOption(obj, "numbers", false, context);
-        var columns = ReadIntOption(obj, "columns", 1, context);
-        if (columns is not (1 or 2))
+        var columns = ReadIntOption(
+            obj,
+            "columns",
+            newspaper ? 2 : 1,
+            context);
+
+        if (!newspaper)
+        {
+            if (columns is not (1 or 2))
+            {
+                context.Diagnostics.Warning(
+                    $"LISTING: columns={columns} не поддерживается, используется 1.",
+                    context.CurrentPosition,
+                    null,
+                    context.CurrentLength,
+                    "docsrc.listing-columns");
+                columns = 1;
+            }
+        }
+        else if (context.HasOpenColumns)
         {
             context.Diagnostics.Warning(
-                $"LISTING: columns={columns} не поддерживается, используется 1.",
+                "NEWSPAPER_LISTING внутри @COLUMNS не поддерживается; колонки отключены.",
+                context.CurrentPosition,
+                null,
+                context.CurrentLength,
+                "docsrc.columns-nested");
+            columns = 1;
+        }
+        else if (columns < 2)
+        {
+            context.Diagnostics.Warning(
+                "NEWSPAPER_LISTING: columns должно быть не меньше 2; используется 1.",
                 context.CurrentPosition,
                 null,
                 context.CurrentLength,
@@ -381,10 +438,47 @@ public static partial class DefaultConfig
             }
         }
 
-        context.Document.Add(new CodeBlock(
+        var code = new CodeBlock(
             string.Join("\n", lines),
             styleKey,
-            new CodeOptions(numbers, columns, codeFont)));
+            new CodeOptions(numbers, newspaper ? 1 : columns, codeFont));
+
+        if (newspaper && columns >= 2)
+        {
+            AddPreListingSectionBreak(context);
+            context.Document.Add(code);
+            context.Document.Add(new SectionBreakBlock(
+                CreateNewspaperSection(columns)));
+        }
+        else
+        {
+            context.Document.Add(code);
+        }
+    }
+
+    private static void AddPreListingSectionBreak(BuilderContext context)
+    {
+        var blocks = context.Document.Blocks;
+        if (blocks.Count > 0 && blocks[^1] is not SectionBreakBlock)
+        {
+            blocks.Add(new SectionBreakBlock());
+        }
+    }
+
+    private static SectionProperties CreateNewspaperSection(int columns)
+    {
+        var section = DocxRenderer.CreateDefaultSectionProperties();
+        section.PrependChild(new SectionType
+        {
+            Val = SectionMarkValues.Continuous
+        });
+        section.Append(new Columns
+        {
+            ColumnCount = (short)columns,
+            Space = "709", // 1.25 см
+            Separator = false
+        });
+        return section;
     }
 
     private static (string StyleKey, CodeFont? Font) ReadCodeFont(

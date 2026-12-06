@@ -59,6 +59,7 @@ internal static class DirectiveDescriptions
         ["IMAGE"] = "Вставляет изображение по пути.",
         ["CODE"] = "Вставляет содержимое файла как блок кода.",
         ["LISTING"] = "Листинг из файла: path, caption, font (строка или {size,name,bold,italic,underline,strike}), numbers, lines, encoding, stripEmpty, columns, replace_tab.",
+        ["NEWSPAPER_LISTING"] = "Экспериментальный листинг в газетных колонках Word: columns 2+, после последней колонки — новая страница.",
         ["PARSE_CODE"] = "Устаревший вариант: вставляет несколько файлов кода с заголовками. Используйте макрос + @FOREACH.",
         ["STYLE"] = "Абзац с заданным стилем; type может быть массивом модификаторов.",
         ["TEXT"] = "Обычный абзац. Поддерживает интерполяцию %{@ИМЯ ...}/%ИМЯ...% и маркеры &B[...], &I[...], &U[...], &S[...] и &&.",
