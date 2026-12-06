@@ -218,13 +218,13 @@ public static partial class DefaultConfig
                 new StyleRunProperties(
                     new RunFonts
                     {
-                        Ascii = "Courier New",
-                        HighAnsi = "Courier New",
+                        Ascii = "Lucida Console",
+                        HighAnsi = "Lucida Console",
                         EastAsia = "Times New Roman",
-                        ComplexScript = "Courier New"
+                        ComplexScript = "Lucida Console"
                     },
-                    new FontSize { Val = "20" },
-                    new FontSizeComplexScript { Val = "20" }));
+                    new FontSize { Val = "16" },
+                    new FontSizeComplexScript { Val = "16" }));
 
         yield return ParagraphStyle("CodeBlock11", "Код 11", "Normal")
             .With(
@@ -241,13 +241,13 @@ public static partial class DefaultConfig
                 new StyleRunProperties(
                     new RunFonts
                     {
-                        Ascii = "Courier New",
-                        HighAnsi = "Courier New",
+                        Ascii = "Lucida Console",
+                        HighAnsi = "Lucida Console",
                         EastAsia = "Times New Roman",
-                        ComplexScript = "Courier New"
+                        ComplexScript = "Lucida Console"
                     },
-                    new FontSize { Val = "22" },
-                    new FontSizeComplexScript { Val = "22" }));
+                    new FontSize { Val = "20" },
+                    new FontSizeComplexScript { Val = "20" }));
 
         yield return ParagraphStyle("CodeBlock12", "Код 12", "Normal")
             .With(
@@ -264,10 +264,10 @@ public static partial class DefaultConfig
                 new StyleRunProperties(
                     new RunFonts
                     {
-                        Ascii = "Courier New",
-                        HighAnsi = "Courier New",
+                        Ascii = "Lucida Console",
+                        HighAnsi = "Lucida Console",
                         EastAsia = "Times New Roman",
-                        ComplexScript = "Courier New"
+                        ComplexScript = "Lucida Console"
                     },
                     new FontSize { Val = "24" },
                     new FontSizeComplexScript { Val = "24" }));

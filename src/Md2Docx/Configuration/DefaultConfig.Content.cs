@@ -364,10 +364,10 @@ public static partial class DefaultConfig
             columns = 1;
         }
 
-        var font = ReadStringOption(obj, "font", "10", context);
+        var font = ReadStringOption(obj, "font", "8", context);
         var styleKey = font switch
         {
-            "11" => "codeBlock11",
+            "10" or "11" => "codeBlock11", // 11 — устаревший псевдоним 10
             "12" => "codeBlock12",
             _ => "codeBlock"
         };
