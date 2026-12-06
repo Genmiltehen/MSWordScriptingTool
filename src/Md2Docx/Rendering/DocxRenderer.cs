@@ -1805,10 +1805,11 @@ public static class DocxRenderer
                         ?? columnStyle?.VerticalAlignment
                         ?? options.CellStyle?.VerticalAlignment;
 
-                    // Шапка по умолчанию центрируется, если стиль не задан явно.
+                    // Шапка всегда по центру: meta.align и стиль колонки
+                    // задают выравнивание тела, но не заголовков.
                     if (cell.IsHeader)
                     {
-                        alignment ??= TableCellAlignment.Center;
+                        alignment = TableCellAlignment.Center;
                         vertical ??= TableCellVAlign.Center;
                     }
 

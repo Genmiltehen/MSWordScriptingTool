@@ -1,0 +1,29 @@
+// Проверка: meta.align и align ячеек шапки не сдвигают заголовки.
+// Шапка всегда по центру; тело использует meta.align.
+
+@H1"Глава"
+@H2"Раздел"
+
+@TABLE{
+  "caption": "Простая",
+  "header": [
+    {"text": "A", "meta": {"align": "right"}},
+    "B"
+  ],
+  "rows": [["1", "2"]],
+  "meta": {"style": "table", "align": "left"}
+}
+
+@COMPLEX_TABLE{
+  "caption": "Сложная",
+  "header": {
+    "item-caption": {"text": "Показатель", "meta": {"align": "right"}},
+    "parameter-caption": "Значение",
+    "parameters": [
+      {"text": "мин"},
+      {"text": "макс"}
+    ]
+  },
+  "rows": [["A", "1", "2"]],
+  "meta": {"style": "table", "align": "left"}
+}

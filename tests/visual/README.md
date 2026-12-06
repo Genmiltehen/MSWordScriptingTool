@@ -52,6 +52,7 @@ m2docx tests/visual/visual-all.docsrc -o tests/visual/visual-all.docx
 | `visual-foreach-map.docsrc` | `@FOREACH` с `map`-строкой и `map`-массивом |
 | `visual-table-breaks.docsrc` | `breakAfterRows` с произвольными позициями, авто-нумерация граф, целая таблица без номера граф |
 | `visual-complex-table.docsrc` | `COMPLEX_TABLE`: двухуровневая шапка, rowSpan/colSpan в шапке, повтор шапки при разрыве |
+| `visual-header-align.docsrc` | Шапка таблицы всегда по центру независимо от `meta.align` и `align` ячеек шапки |
 | `code-tabs.code` | Табы, пустые строки, отступы в листинге |
 
 ## Чек-лист
@@ -342,6 +343,13 @@ m2docx tests/visual/visual-all.docsrc -o tests/visual/visual-all.docx
 - [ ] При `breakAfterRows` на второй части остаётся только ряд номеров граф;
       строки шапки повторно не печатаются.
 - [ ] `visual-complex-table.docsrc` проходит без warning'ов.
+
+### 22. Выравнивание шапки
+
+- [ ] `meta.align: "left"` выравнивает тело влево.
+- [ ] `header[].meta.align` не сдвигает заголовки: шапка остаётся по центру.
+- [ ] `COMPLEX_TABLE`: `item-caption`/`parameters` тоже всегда по центру.
+- [ ] `visual-header-align.docsrc` проходит без warning'ов.
 
 ## Примечание: перенос после тире
 
