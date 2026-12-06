@@ -51,6 +51,7 @@ m2docx tests/visual/visual-all.docsrc -o tests/visual/visual-all.docx
 | `visual-paths.docsrc` | `@PATH_ABSOLUTE`, `@PATH_RELATIVE`, `@PATH_RELATIVE_TO`, `@PATH_MAKE`, `@GLOB` с абсолютными путями |
 | `visual-foreach-map.docsrc` | `@FOREACH` с `map`-строкой и `map`-массивом |
 | `visual-table-breaks.docsrc` | `breakAfterRows` с произвольными позициями, авто-нумерация граф, целая таблица без номера граф |
+| `visual-complex-table.docsrc` | `COMPLEX_TABLE`: двухуровневая шапка, rowSpan/colSpan в шапке, повтор шапки при разрыве |
 | `code-tabs.code` | Табы, пустые строки, отступы в листинге |
 
 ## Чек-лист
@@ -331,6 +332,15 @@ m2docx tests/visual/visual-all.docsrc -o tests/visual/visual-all.docx
 - [ ] В строке `map` работают `#` и `$`, затем раскрываются `%{...}`.
 - [ ] В теле макроса аргумент — `$`, а не имя типа из сигнатуры.
 - [ ] `visual-foreach-map.docsrc` проходит без warning'ов.
+
+### 21. COMPLEX_TABLE
+
+- [ ] `item-caption` занимает первую колонку и объединён по вертикали на две строки шапки.
+- [ ] `parameter-caption` объединён по горизонтали на все `parameters`.
+- [ ] Подколонки `parameters` идут второй строкой шапки.
+- [ ] Тело: первая ячейка — показатель, далее значения параметров.
+- [ ] При `breakAfterRows` повторяются обе строки шапки и ряд номеров граф.
+- [ ] `visual-complex-table.docsrc` проходит без warning'ов.
 
 ## Примечание: перенос после тире
 

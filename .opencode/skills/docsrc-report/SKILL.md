@@ -239,6 +239,7 @@ description: Creates and edits .docsrc reports for the Md2Docx converter — Г�
 | Маркированный / нумерованный список | `@UL` / `@OL` | `content-blocks.md` |
 | Рисунок с подписью | `@FIGURE` | `content-blocks.md` |
 | Таблица | `@TABLE` | `content-blocks.md` |
+| Таблица со сложной двухуровневой шапкой | `@COMPLEX_TABLE` | `content-blocks.md` |
 | Листинг из файла | `@LISTING` | `content-blocks.md` |
 | Ссылка на рисунок/таблицу/формулу | `%{@PEEK_ID}`, `%{@REF}`, `%{@REF_ID}` | `cross-references.md` |
 | Формула | `@FORMULA`, `!latex[...]` | `formulas.md` |

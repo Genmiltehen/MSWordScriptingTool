@@ -1,0 +1,36 @@
+// Проверка COMPLEX_TABLE: двухуровневая шапка и разрыв.
+// Ожидается: без warning'ов.
+//
+// Шапка:
+//   Показатель (rowSpan=2) | Значение (colSpan=2)
+//                         | мин | макс
+// Body: 3 строки. breakAfterRows ["1"] → 1 + 2.
+// При разрыве повторяются обе строки шапки и ряд номеров граф.
+
+@H1"Глава"
+@H2"Раздел"
+
+@TEXT"См. таблицу %{@PEEK_ID"table"}."
+@COMPLEX_TABLE{
+  "caption": "Сложная шапка",
+  "name": "complex",
+  "header": {
+    "item-caption": {"text": "Показатель", "width": "3"},
+    "parameter-caption": "Значение",
+    "parameters": [
+      {"text": "мин", "width": "2"},
+      {"text": "макс", "width": "2"}
+    ]
+  },
+  "rows": [
+    ["A", "1", "2"],
+    ["B", "3", "4"],
+    ["C", "5", "6"]
+  ],
+  "meta": {
+    "style": "table",
+    "align": "center",
+    "breakAfterRows": ["1"]
+  }
+}
+@TEXT"Ссылка: таблица %{@REF_ID{"type": "table", "name": "complex"}}."

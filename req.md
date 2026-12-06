@@ -1262,6 +1262,49 @@ Value-директивы для путей. Используются через 
 `splitAfter` и `breakAfterRows` взаимоисключающие: при наличии
 `breakAfterRows` поле `splitAfter` игнорируется с предупреждением.
 
+### COMPLEX_TABLE {"header": {"item-caption": {...}, "parameter-caption": "string", "parameters": [...]}, ...}
+
+Таблица со сложной двухуровневой шапкой:
+
+```docsrc
+@COMPLEX_TABLE{
+  "caption": "Сложная шапка",
+  "name": "complex",
+  "header": {
+    "item-caption": {"text": "Показатель", "width": "3"},
+    "parameter-caption": "Значение",
+    "parameters": [
+      {"text": "мин", "width": "2"},
+      {"text": "макс", "width": "2"}
+    ]
+  },
+  "rows": [
+    ["A", "1", "2"],
+    ["B", "3", "4"]
+  ],
+  "meta": {"style": "table", "breakAfterRows": ["1"]}
+}
+```
+
+Шапка:
+
+```text
+Показатель (rowSpan=2) | Значение (colSpan=2)
+                       | мин | макс
+```
+
+- `item-caption` — первая колонка, объединяется по вертикали на две строки шапки.
+- `parameter-caption` — общая шапка параметров, объединяется по горизонтали
+  на все `parameters`.
+- `parameters` — подколонки второй строки шапки; массив должен быть непустым.
+- В `item-caption` и `parameters` можно задавать `text`, `width`, `align`,
+  `vAlign`, `meta` — как у обычной шапки.
+- `rows` — строки тела: первая ячейка — показатель, остальные — значения
+  параметров в порядке `parameters`.
+- `caption`, `name`, `meta` — как у `@TABLE`.
+- При разрыве (`splitAfter`/`breakAfterRows`) повторяются обе строки шапки
+  и ряд номеров граф.
+
 Числа в аргументах директив хранятся как строки (`"2"`, `"3"`), поэтому `width`, `colSpan`
 и `rowSpan` всегда строковые. Нечисловые или неположительные значения дают предупреждение
 и трактуются как вес `1` или span `1` соответственно.

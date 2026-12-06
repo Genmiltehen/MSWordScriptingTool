@@ -135,14 +135,43 @@ BlankBlock
 - `meta.columnNumbers` — устарело; отдельно не управляет нумерацией.
 - `meta.borders`: `all`, `none`, `outer`, `grid`.
 - `meta.cantSplit` — запрет разрыва одной строки.
-- `meta.borders`: `all`, `none`, `outer`, `grid`.
-- `meta.cantSplit` — запрет разрыва строки.
 - Объединения: `meta.colSpan`, `meta.rowSpan` у ячейки.
 - Приоритет стилей: ячейка → колонка → таблица → глобальный.
 - Шапка не интерполируется (`%{}` и `&` не работают); в ячейках тела
   и `caption` — работают.
 - Ошибки таблиц — общий код `docsrc.table` (catch-all).
 - Не добавляй графу «Номер по порядку»/«№ п/п» — `table-order-column`.
+
+### `@COMPLEX_TABLE`
+
+Двухуровневая шапка:
+
+```docsrc
+@COMPLEX_TABLE{
+  "caption": "Сложная шапка",
+  "name": "complex",
+  "header": {
+    "item-caption": {"text": "Показатель", "width": "3"},
+    "parameter-caption": "Значение",
+    "parameters": [
+      {"text": "мин", "width": "2"},
+      {"text": "макс", "width": "2"}
+    ]
+  },
+  "rows": [
+    ["A", "1", "2"],
+    ["B", "3", "4"]
+  ],
+  "meta": {"style": "table", "breakAfterRows": ["1"]}
+}
+```
+
+- `item-caption` — первая колонка, `rowSpan=2`.
+- `parameter-caption` — общая шапка параметров, `colSpan = parameters.Count`.
+- `parameters` — подколонки второй строки шапки; массив непустой.
+- Тело: первая ячейка — показатель, далее значения параметров.
+- `caption`, `name`, `meta`, разрывы и авто-нумерация — как у `@TABLE`.
+- При разрыве повторяются обе строки шапки и ряд номеров граф.
 
 ### `#TABLE_CAPTION`
 

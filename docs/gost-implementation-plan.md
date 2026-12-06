@@ -355,7 +355,8 @@ public sealed class DocumentSettings
 **Статус этапа 2:** реализованы `@OL`/`@UL` с маркерами `а)`/`1)` и проверками,
 `@TABLE` с подписью, `vAlign`, `borders`, `rowHeight`, `cantSplit`, `align`,
 `width`, разрывами `splitAfter`/`breakAfterRows` и авто-нумерацией граф,
-`@FIGURE` в ядре
+`@COMPLEX_TABLE` с двухуровневой шапкой (`item-caption`, `parameter-caption`,
+`parameters`), `@FIGURE` в ядре
 (ширина, поворот, легенда, `number:none`, `keepNext`), `@LISTING`
 (подпись, `numbers`, `font`, `lines`, `encoding`, `stripEmpty`, `columns`,
 `replace_tab`), `@APPENDIX`/`@APPENDIX_SECTION` и `@GLOB`.
