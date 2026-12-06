@@ -435,21 +435,74 @@ public static partial class DefaultConfig
           "name?": "string"
         }
         """)]
-    public static void Table(BuilderContext context, DataValue argument)
-    {
-        var block = TableModelBuilder.Build(argument, context);
-        if (block is not null)
-        {
-            // Пустая строка до подписи таблицы. После таблицы рендерер сам
-            // добавляет пустой абзац, поэтому второй @BLANK не нужен.
-            if (context.Document.Blocks.Count > 0
-                && context.Document.Blocks[^1] is not (
-                    PageBreakBlock or SectionBreakBlock or BlankBlock or TableBlock))
-            {
-                AddBlank(context);
-            }
+    public static void Table(BuilderContext context, DataValue argument) =>
+        AddTableBlock(context, TableModelBuilder.Build(argument, context));
 
-            context.Document.Add(block);
+    /// <summary>
+    /// Сложная шапка: item-caption (первая колонка, rowSpan=2),
+    /// parameter-caption (общая шапка параметров, colSpan=N)
+    /// и parameters (N подколонок второй строки шапки).
+    /// </summary>
+    [Directive("COMPLEX_TABLE", /*lang=json*/ """
+        {
+          "header": {
+            "item-caption": {
+              "text": "string",
+              "width?": "string",
+              "align?": "string",
+              "vAlign?": "string",
+              "meta?": "object"
+            },
+            "parameter-caption": "string",
+            "parameters": [
+              {
+                "text": "string",
+                "width?": "string",
+                "align?": "string",
+                "vAlign?": "string",
+                "meta?": "object"
+              },
+              "..."
+            ]
+          },
+          "rows": [["string|object", "..."], "..."],
+          "meta?": {
+            "style?": "string",
+            "align?": "string",
+            "vAlign?": "string",
+            "width?": "string",
+            "borders?": "string",
+            "rowHeight?": "string",
+            "columnNumbers?": "string",
+            "cantSplit?": "string",
+            "splitAfter?": "int",
+            "breakAfterRows?": ["int", "..."],
+            "caption?": "string",
+            "name?": "string"
+          },
+          "caption?": "string",
+          "name?": "string"
         }
+        """)]
+    public static void ComplexTable(BuilderContext context, DataValue argument) =>
+        AddTableBlock(context, TableModelBuilder.Build(argument, context));
+
+    private static void AddTableBlock(BuilderContext context, TableBlock? block)
+    {
+        if (block is null)
+        {
+            return;
+        }
+
+        // Пустая строка до подписи таблицы. После таблицы рендерер сам
+        // добавляет пустой абзац, поэтому второй @BLANK не нужен.
+        if (context.Document.Blocks.Count > 0
+            && context.Document.Blocks[^1] is not (
+                PageBreakBlock or SectionBreakBlock or BlankBlock or TableBlock))
+        {
+            AddBlank(context);
+        }
+
+        context.Document.Add(block);
     }
 }

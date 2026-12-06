@@ -19,15 +19,21 @@ public static class TableModelBuilder
             return null;
         }
 
-        if (!TryGetArray(obj, "header", context, out var header)
+        if (!obj.Properties.TryGetValue("header", out var headerValue)
             || !TryGetArray(obj, "rows", context, out var rows))
         {
             return null;
         }
 
-        if (header.Items.Count == 0)
+        HeaderData? header = headerValue switch
         {
-            Warn(context, "TABLE: header должен содержать хотя бы одну колонку.");
+            ArrayValue simple => ParseSimpleHeader(simple, context),
+            ObjectValue complex => ParseComplexHeader(complex, context),
+            _ => null
+        };
+        if (header is null)
+        {
+            Warn(context, "TABLE: header должен быть массивом или complex-header.");
             return null;
         }
 
@@ -35,81 +41,56 @@ public static class TableModelBuilder
         var styleKey = ReadString(meta, "style", DefaultStyleKey, context);
         var options = BuildOptions(meta, context);
 
-        var (headerCells, weights, columnStyles) = ParseHeader(header, context);
-        var normalizedWidths = NormalizeWidths(weights);
-        var columns = headerCells.Count;
-        var rowCount = rows.Items.Count + 1;
-
+        var headerRowCount = header.Rows.Count;
+        var columns = header.Weights.Count;
+        var rowCount = headerRowCount + rows.Items.Count;
         var grid = new TableCellBlock?[rowCount, columns];
         var taken = new bool[rowCount, columns];
 
-        for (var c = 0; c < columns; c++)
+        for (var headerRow = 0; headerRow < headerRowCount; headerRow++)
         {
-            grid[0, c] = headerCells[c];
-            taken[0, c] = true;
+            PlaceRow(
+                grid,
+                taken,
+                headerRow,
+                header.Rows[headerRow],
+                isHeader: true,
+                rowCount,
+                columns,
+                context,
+                $"header[{headerRow}]");
         }
 
-        for (var r = 1; r < rowCount; r++)
+        for (var dataRow = 0; dataRow < rows.Items.Count; dataRow++)
         {
-            if (rows.Items[r - 1] is not ArrayValue cells)
+            if (rows.Items[dataRow] is not ArrayValue source)
             {
-                Warn(context, $"TABLE: строка {r} должна быть массивом ячеек.");
+                Warn(context, $"TABLE: строка {dataRow + 1} должна быть массивом ячеек.");
                 continue;
             }
 
-            var col = 0;
-            foreach (var cellValue in cells.Items)
+            var cells = new List<TableCellBlock>(source.Items.Count);
+            foreach (var cellValue in source.Items)
             {
-                while (col < columns && taken[r, col]) col++;
-                if (col >= columns)
-                {
-                    Warn(context, $"TABLE: в строке {r} больше ячеек, чем колонок ({columns}).");
-                    continue;
-                }
-
                 var cell = ParseCell(cellValue, context);
-                var columnSpan = Math.Min(cell.ColumnSpan, columns - col);
-                var rowSpan = Math.Min(cell.RowSpan, rowCount - r);
-
-                if (columnSpan != cell.ColumnSpan)
-                {
-                    Warn(context, $"TABLE: colSpan ячейки в строке {r} обрезан до {columnSpan}.");
-                }
-                if (rowSpan != cell.RowSpan)
-                {
-                    Warn(context, $"TABLE: rowSpan ячейки в строке {r} обрезан до {rowSpan}.");
-                }
-
-                var block = new TableCellBlock(
+                cells.Add(new TableCellBlock(
                     cell.Runs,
-                    columnSpan,
-                    rowSpan,
+                    cell.ColumnSpan,
+                    cell.RowSpan,
                     cell.Alignment,
-                    verticalAlignment: cell.VerticalAlignment);
-                grid[r, col] = block;
-
-                for (var rr = r; rr < r + rowSpan; rr++)
-                {
-                    for (var cc = col; cc < col + columnSpan; cc++)
-                    {
-                        taken[rr, cc] = true;
-                    }
-                }
-
-                // Продолжения вертикально объединённой ячейки: пустые ячейки с vMerge без Restart.
-                for (var rr = r + 1; rr < r + rowSpan; rr++)
-                {
-                    grid[rr, col] = new TableCellBlock(
-                        [],
-                        columnSpan,
-                        1,
-                        cell.Alignment,
-                        isVerticalContinuation: true,
-                        verticalAlignment: cell.VerticalAlignment);
-                }
-
-                col += columnSpan;
+                    verticalAlignment: cell.VerticalAlignment));
             }
+
+            PlaceRow(
+                grid,
+                taken,
+                headerRowCount + dataRow,
+                cells,
+                isHeader: false,
+                rowCount,
+                columns,
+                context,
+                $"строка {dataRow + 1}");
         }
 
         var tableRows = new List<TableRowBlock>(rowCount);
@@ -126,14 +107,14 @@ public static class TableModelBuilder
                     continue;
                 }
 
-                var cell = grid[r, c] ?? new TableCellBlock([], isHeader: r == 0);
+                var cell = grid[r, c] ?? new TableCellBlock([], isHeader: r < headerRowCount);
                 rowCells.Add(cell);
                 skip = cell.ColumnSpan - 1;
             }
-            tableRows.Add(new TableRowBlock(rowCells, Repeat: r == 0));
+            tableRows.Add(new TableRowBlock(rowCells, Repeat: r < headerRowCount));
         }
 
-        var dataRowCount = Math.Max(0, tableRows.Count - 1);
+        var dataRowCount = Math.Max(0, tableRows.Count - headerRowCount);
         var breakAfterRows = BuildBreakPositions(
             options.SplitAfter,
             options.BreakAfterRows ?? [],
@@ -141,12 +122,16 @@ public static class TableModelBuilder
             context);
         var willSplit = breakAfterRows.Count > 0;
 
-        var bodyStartIndex = 1;
+        var bodyStartIndex = headerRowCount;
         if (willSplit)
         {
             // Разрыв и нумерация граф — одно свойство: номера добавляются
             // только у разорванной таблицы и повторяются на новых страницах.
-            tableRows[0] = tableRows[0] with { Repeat = false };
+            if (headerRowCount == 1)
+            {
+                // Простая шапка: повторяется только ряд номеров граф.
+                tableRows[0] = tableRows[0] with { Repeat = false };
+            }
 
             var numbers = Enumerable.Range(1, columns)
                 .Select(number => new TableCellBlock(
@@ -155,11 +140,14 @@ public static class TableModelBuilder
                     isHeader: false,
                     verticalAlignment: TableCellVAlign.Center))
                 .ToList();
-            tableRows.Insert(1, new TableRowBlock(numbers, Repeat: true));
-            bodyStartIndex = 2;
+            tableRows.Insert(headerRowCount, new TableRowBlock(numbers, Repeat: true));
+            bodyStartIndex = headerRowCount + 1;
         }
 
         options = options with { BreakAfterRows = breakAfterRows };
+
+        var normalizedWidths = NormalizeWidths(header.Weights);
+        var columnStyles = header.Styles;
 
         var captionValue = ReadString(meta, "caption", string.Empty, context);
         if (string.IsNullOrWhiteSpace(captionValue)
@@ -269,66 +257,239 @@ public static class TableModelBuilder
             breakAfterRows);
     }
 
-    private static (List<TableCellBlock> Cells, int?[] Weights, TableCellStyle?[] Styles) ParseHeader(
+    private sealed record HeaderData(
+        List<List<TableCellBlock>> Rows,
+        List<int?> Weights,
+        List<TableCellStyle?> Styles);
+
+    private static HeaderData? ParseSimpleHeader(
         ArrayValue header,
         BuilderContext context)
     {
+        if (header.Items.Count == 0)
+        {
+            Warn(context, "TABLE: header должен содержать хотя бы одну колонку.");
+            return null;
+        }
+
         var cells = new List<TableCellBlock>(header.Items.Count);
-        var weights = new int?[header.Items.Count];
-        var styles = new TableCellStyle?[header.Items.Count];
+        var weights = new List<int?>(header.Items.Count);
+        var styles = new List<TableCellStyle?>(header.Items.Count);
 
         for (var i = 0; i < header.Items.Count; i++)
         {
-            switch (header.Items[i])
+            var parsed = ParseHeaderCell(
+                header.Items[i], $"header[{i}]", context);
+            cells.Add(parsed.Cell);
+            weights.Add(parsed.Weight);
+            styles.Add(parsed.Style);
+        }
+
+        return new HeaderData([cells], weights, styles);
+    }
+
+    private static HeaderData? ParseComplexHeader(
+        ObjectValue header,
+        BuilderContext context)
+    {
+        foreach (var key in header.Properties.Keys)
+        {
+            if (key is not ("item-caption" or "parameter-caption" or "parameters"))
             {
-                case StringValue text:
-                    cells.Add(HeaderCell(text.Value));
-                    break;
-                case ObjectValue obj:
-                    foreach (var pair in obj.Properties)
-                    {
-                        if (pair.Key is not ("text" or "width" or "align" or "vAlign" or "meta"))
-                        {
-                            Warn(context, $"TABLE: неизвестное поле header[{i}] «{pair.Key}».");
-                        }
-                    }
-
-                    if (!obj.Properties.TryGetValue("text", out var textValue)
-                        || textValue is not StringValue headerText)
-                    {
-                        Warn(context, $"TABLE: header[{i}] должен содержать строковое поле text.");
-                        cells.Add(HeaderCell(string.Empty));
-                        break;
-                    }
-
-                    var style = ReadCellStyle(obj, context, $"header[{i}]");
-                    styles[i] = style;
-                    cells.Add(HeaderCell(
-                        headerText.Value,
-                        style?.Alignment,
-                        style?.VerticalAlignment));
-
-                    if (obj.Properties.TryGetValue("width", out var widthValue))
-                    {
-                        var raw = BuiltinActions.AsString(widthValue);
-                        if (TryParseInt(raw, out var weight) && weight > 0)
-                        {
-                            weights[i] = weight;
-                        }
-                        else
-                        {
-                            Warn(context, $"TABLE: неверный вес header[{i}]: «{raw}» (ожидается положительное целое).");
-                        }
-                    }
-                    break;
-                default:
-                    Warn(context, $"TABLE: header[{i}] должен быть строкой или объектом.");
-                    cells.Add(HeaderCell(string.Empty));
-                    break;
+                Warn(context, $"TABLE: неизвестное поле complex-header «{key}».");
             }
         }
 
-        return (cells, weights, styles);
+        if (!header.Properties.TryGetValue("item-caption", out var itemValue))
+        {
+            Warn(context, "TABLE: complex-header: поле item-caption обязательно.");
+            return null;
+        }
+
+        var item = ParseHeaderCell(itemValue, "item-caption", context);
+        var itemCell = new TableCellBlock(
+            item.Cell.Runs,
+            1,
+            2,
+            item.Cell.Alignment,
+            isHeader: true,
+            verticalAlignment: item.Cell.VerticalAlignment);
+
+        if (!header.Properties.TryGetValue("parameter-caption", out var captionValue))
+        {
+            Warn(context, "TABLE: complex-header: поле parameter-caption обязательно.");
+            return null;
+        }
+
+        var captionText = captionValue switch
+        {
+            StringValue text => text.Value,
+            ObjectValue obj when obj.Properties.TryGetValue("text", out var textValue) =>
+                BuiltinActions.AsString(textValue),
+            _ => null
+        };
+        if (captionText is null)
+        {
+            Warn(context, "TABLE: complex-header: parameter-caption должен быть строкой.");
+            return null;
+        }
+
+        if (!header.Properties.TryGetValue("parameters", out var parametersValue)
+            || parametersValue is not ArrayValue parameters
+            || parameters.Items.Count == 0)
+        {
+            Warn(context, "TABLE: complex-header: parameters должен быть непустым массивом.");
+            return null;
+        }
+
+        var parameterCells = new List<TableCellBlock>(parameters.Items.Count);
+        var weights = new List<int?> { item.Weight };
+        var styles = new List<TableCellStyle?> { item.Style };
+
+        for (var i = 0; i < parameters.Items.Count; i++)
+        {
+            var parsed = ParseHeaderCell(
+                parameters.Items[i], $"parameters[{i}]", context);
+            parameterCells.Add(parsed.Cell);
+            weights.Add(parsed.Weight);
+            styles.Add(parsed.Style);
+        }
+
+        var captionCell = new TableCellBlock(
+            [new TextRun(captionText)],
+            parameterCells.Count,
+            1,
+            isHeader: true);
+
+        return new HeaderData(
+            [[itemCell, captionCell], parameterCells],
+            weights,
+            styles);
+    }
+
+    private static (TableCellBlock Cell, int? Weight, TableCellStyle? Style) ParseHeaderCell(
+        DataValue value,
+        string where,
+        BuilderContext context)
+    {
+        if (value is StringValue text)
+        {
+            return (HeaderCell(text.Value), null, null);
+        }
+
+        if (value is not ObjectValue obj)
+        {
+            Warn(context, $"TABLE: {where} должен быть строкой или объектом.");
+            return (HeaderCell(string.Empty), null, null);
+        }
+
+        foreach (var key in obj.Properties.Keys)
+        {
+            if (key is not ("text" or "width" or "align" or "vAlign" or "meta"))
+            {
+                Warn(context, $"TABLE: неизвестное поле {where} «{key}».");
+            }
+        }
+
+        var cellText = obj.Properties.TryGetValue("text", out var textValue)
+            ? BuiltinActions.AsString(textValue)
+            : string.Empty;
+        if (cellText.Length == 0)
+        {
+            Warn(context, $"TABLE: {where} должен содержать поле text.");
+        }
+
+        var style = ReadCellStyle(obj, context, where);
+        var cell = HeaderCell(
+            cellText,
+            style?.Alignment,
+            style?.VerticalAlignment);
+
+        int? weight = null;
+        if (obj.Properties.TryGetValue("width", out var widthValue))
+        {
+            var raw = BuiltinActions.AsString(widthValue);
+            if (TryParseInt(raw, out var parsedWeight) && parsedWeight > 0)
+            {
+                weight = parsedWeight;
+            }
+            else
+            {
+                Warn(context, $"TABLE: неверный вес {where}: «{raw}» (ожидается положительное целое).");
+            }
+        }
+
+        return (cell, weight, style);
+    }
+
+    private static void PlaceRow(
+        TableCellBlock?[,] grid,
+        bool[,] taken,
+        int row,
+        List<TableCellBlock> sourceCells,
+        bool isHeader,
+        int rowCount,
+        int columns,
+        BuilderContext context,
+        string label)
+    {
+        var col = 0;
+        foreach (var cell in sourceCells)
+        {
+            while (col < columns && taken[row, col])
+            {
+                col++;
+            }
+
+            if (col >= columns)
+            {
+                Warn(context, $"TABLE: {label}: больше ячеек, чем колонок ({columns}).");
+                continue;
+            }
+
+            var columnSpan = Math.Min(cell.ColumnSpan, columns - col);
+            var rowSpan = Math.Min(cell.RowSpan, rowCount - row);
+            if (columnSpan != cell.ColumnSpan)
+            {
+                Warn(context, $"TABLE: {label}: colSpan обрезан до {columnSpan}.");
+            }
+            if (rowSpan != cell.RowSpan)
+            {
+                Warn(context, $"TABLE: {label}: rowSpan обрезан до {rowSpan}.");
+            }
+
+            grid[row, col] = new TableCellBlock(
+                cell.Runs,
+                columnSpan,
+                rowSpan,
+                cell.Alignment,
+                isHeader: isHeader,
+                isVerticalContinuation: cell.IsVerticalContinuation,
+                inlines: cell.Inlines,
+                verticalAlignment: cell.VerticalAlignment);
+
+            for (var r = row; r < row + rowSpan; r++)
+            {
+                for (var c = col; c < col + columnSpan; c++)
+                {
+                    taken[r, c] = true;
+                }
+            }
+
+            for (var r = row + 1; r < row + rowSpan; r++)
+            {
+                grid[r, col] = new TableCellBlock(
+                    [],
+                    columnSpan,
+                    1,
+                    cell.Alignment,
+                    isHeader: isHeader,
+                    isVerticalContinuation: true,
+                    verticalAlignment: cell.VerticalAlignment);
+            }
+
+            col += columnSpan;
+        }
     }
 
     /// <summary>
@@ -719,9 +880,9 @@ public static class TableModelBuilder
     /// Преобразует веса колонок в проценты с точной суммой 100.
     /// Не заданный вес равен 1; веса [1, 3, 2] дают 17%, 50%, 33%.
     /// </summary>
-    private static List<int> NormalizeWidths(int?[] weights)
+    private static List<int> NormalizeWidths(IReadOnlyList<int?> weights)
     {
-        if (weights.Length == 0)
+        if (weights.Count == 0)
         {
             return [];
         }

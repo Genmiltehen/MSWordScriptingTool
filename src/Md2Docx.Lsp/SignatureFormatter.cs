@@ -64,6 +64,7 @@ internal static class DirectiveDescriptions
         ["NEWPAGE"] = "Разрыв страницы.",
         ["PAGE_BREAK"] = "Разрыв страницы.",
         ["TABLE"] = "Таблица: header, rows (colSpan/rowSpan/align), meta.style. splitAfter/breakAfterRows задают разрывы; номера граф добавляются автоматически только у разорванной таблицы.",
+        ["COMPLEX_TABLE"] = "Таблица со сложной двухуровневой шапкой: item-caption (первая колонка), parameter-caption (общая шапка параметров) и parameters (подколонки).",
         ["PEEK_ID"] = "Идентификатор без увеличения счётчика. Перегрузка с skip: {\"type\": \"...\", \"skip\": \"n\"} — id на n объектов вперёд.",
         ["NEW_ID"] = "Увеличивает счётчик типа, выводит идентификатор и регистрирует имя для REF_ID.",
         ["REF_ID"] = "Подставляет идентификатор, ранее зарегистрированный NEW_ID по имени.",
