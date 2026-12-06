@@ -7,7 +7,7 @@
 @H2"Раздел"
 
 @LISTING{
-  "path": "../sample.code",
+  "path": "code-tabs.code",
   "caption": "Times New Roman",
   "font": "Times New Roman",
   "columns": "2",
@@ -16,7 +16,19 @@
 }
 
 @LISTING{
-  "path": "../sample.code",
+  "path": "code-tabs.code",
   "caption": "Размер 10",
   "font": "10"
+}
+
+@LISTING{
+  "path": "code-tabs.code",
+  "caption": "Объект шрифта",
+  "font": {
+    "size": "10",
+    "name": "Times New Roman",
+    "bold": "true",
+    "italic": "true",
+    "underline": "true"
+  }
 }

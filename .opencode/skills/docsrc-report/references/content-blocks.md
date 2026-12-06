@@ -199,7 +199,7 @@ Legacy-макрос: `@BLANK` + `Таблица N – ...` + регистрац�
 |---|---|
 | `path` | файл (обязателен) |
 | `caption` | подпись перед кодом |
-| `font` | `8` (по умолчанию), `10`, `12`; `11` — устаревший псевдоним `10`. Имя семейства, например `"Times New Roman"`, задаёт шрифт при размере 8 |
+| `font` | `8` (по умолчанию), `10`, `12`; `11` — устаревший псевдоним `10`; имя семейства или объект `{"size","name","bold","italic","underline","strike"}` |
 | `numbers` | `true` — нумерация строк |
 | `lines` | `"5"` или `"5-20"` |
 | `encoding` | кодировка, по умолчанию UTF-8 |
@@ -208,6 +208,19 @@ Legacy-макрос: `@BLANK` + `Таблица N – ...` + регистрац�
 | `replace_tab` | заменить `\t` на N пробелов |
 
 Шрифт листинга — `Lucida Console`; размеры 8/10/12 пт.
+
+```docsrc
+"font": {
+  "size": "10",
+  "name": "Times New Roman",
+  "bold": "true",
+  "italic": "true",
+  "underline": "true"
+}
+```
+
+`size` — 6–72; `name` — семейство; `bold`/`italic`/`underline`/
+`strike` — boolean-строки.
 
 - Вне приложения → `docsrc.code-outside-appendix`.
 - Ошибки: `listing-not-found`, `listing-encoding`, `listing-columns`,

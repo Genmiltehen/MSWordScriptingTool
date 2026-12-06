@@ -169,6 +169,8 @@ m2docx tests/visual/visual-all.docsrc -o tests/visual/visual-all.docx
 
 - [ ] Lucida Console, 8/10/12 пт (`font`: `8`/`10`/`12`).
 - [ ] Нечисловой `font` — имя семейства, размер остаётся 8.
+- [ ] `font`-объект задаёт `size`, `name`, `bold`, `italic`, `underline`,
+      `strike`; размер 6–72.
 - [ ] `visual-code-font.docsrc` проходит без warning'ов.
 - [ ] Одинарный интервал, каждая строка отдельным абзацем.
 - [ ] `numbers` нумерует строки, номер выровнен по правому краю.

@@ -761,7 +761,7 @@ BlankBlock(1)
 |---|---|
 | `path` | путь к файлу (обязателен) |
 | `caption` | подпись перед листингом, стиль `ListingCaption` |
-| `font` | `8` (по умолчанию), `10` или `12`; `11` — устаревший псевдоним `10`. Нечисловое значение — имя семейства шрифта, размер остаётся 8 |
+| `font` | `8` (по умолчанию), `10` или `12`; `11` — устаревший псевдоним `10`; имя семейства; объект `{"size","name",...}` |
 | `numbers` | `true` — нумеровать строки |
 | `lines` | диапазон строк: `"5"` или `"5-20"` |
 | `encoding` | кодировка файла, по умолчанию UTF-8 |
@@ -770,6 +770,27 @@ BlankBlock(1)
 | `replace_tab` | заменить `\t` на N пробелов |
 
 Шрифт листинга — `Lucida Console`; размеры 8/10/12 пт.
+
+`font` может быть объектом:
+
+```docsrc
+@LISTING{
+  "path": "src/Program.cs",
+  "font": {
+    "size": "10",
+    "name": "Times New Roman",
+    "bold": "true",
+    "italic": "true",
+    "underline": "true",
+    "strike": "false"
+  }
+}
+```
+
+- `size` — 6–72 пт; если не задан, 8.
+- `name` — семейство шрифта; если не задано, Lucida Console.
+- `bold`, `italic`, `underline`, `strike`/`strikeThrough` — boolean-строки.
+- Неизвестные поля и неверные значения дают `docsrc.listing-font`.
 
 ### CODE "string"
 
