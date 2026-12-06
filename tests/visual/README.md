@@ -339,7 +339,8 @@ m2docx tests/visual/visual-all.docsrc -o tests/visual/visual-all.docx
 - [ ] `parameter-caption` объединён по горизонтали на все `parameters`.
 - [ ] Подколонки `parameters` идут второй строкой шапки.
 - [ ] Тело: первая ячейка — показатель, далее значения параметров.
-- [ ] При `breakAfterRows` повторяются обе строки шапки и ряд номеров граф.
+- [ ] При `breakAfterRows` на второй части остаётся только ряд номеров граф;
+      строки шапки повторно не печатаются.
 - [ ] `visual-complex-table.docsrc` проходит без warning'ов.
 
 ## Примечание: перенос после тире

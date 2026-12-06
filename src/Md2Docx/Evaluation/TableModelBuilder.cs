@@ -127,10 +127,11 @@ public static class TableModelBuilder
         {
             // Разрыв и нумерация граф — одно свойство: номера добавляются
             // только у разорванной таблицы и повторяются на новых страницах.
-            if (headerRowCount == 1)
+            // Шапка (одна или несколько строк) остаётся только в первой части;
+            // на продолжениях нужен только ряд чисел.
+            for (var headerRow = 0; headerRow < headerRowCount; headerRow++)
             {
-                // Простая шапка: повторяется только ряд номеров граф.
-                tableRows[0] = tableRows[0] with { Repeat = false };
+                tableRows[headerRow] = tableRows[headerRow] with { Repeat = false };
             }
 
             var numbers = Enumerable.Range(1, columns)
