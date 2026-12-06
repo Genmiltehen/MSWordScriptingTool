@@ -269,7 +269,7 @@ public static partial class DefaultConfig
         {
           "path": "path",
           "caption?": "string",
-          "font?": "string",
+          "font?": "string|object",
           "numbers?": "bool",
           "lines?": "string",
           "encoding?": "string",
@@ -364,40 +364,11 @@ public static partial class DefaultConfig
             columns = 1;
         }
 
-        var font = ReadStringOption(obj, "font", "8", context).Trim();
-        string? fontFamily = null;
-        string styleKey;
-        switch (font)
-        {
-            case "10" or "11":
-                // 11 — устаревший псевдоним 10.
-                styleKey = "codeBlock11";
-                break;
-            case "12":
-                styleKey = "codeBlock12";
-                break;
-            case "8" or "":
-                styleKey = "codeBlock";
-                break;
-            default:
-                if (int.TryParse(font, out _))
-                {
-                    context.Diagnostics.Warning(
-                        $"LISTING: неизвестный размер шрифта «{font}»; используется 8.",
-                        context.CurrentPosition,
-                        null,
-                        context.CurrentLength,
-                        "docsrc.listing-font");
-                    styleKey = "codeBlock";
-                }
-                else
-                {
-                    // Не число — это имя семейства шрифта; размер остаётся 8.
-                    styleKey = "codeBlock";
-                    fontFamily = font;
-                }
-                break;
-        }
+        var (styleKey, codeFont) = ReadCodeFont(
+            context,
+            obj?.Properties.TryGetValue("font", out var fontValue) == true
+                ? fontValue
+                : null);
 
         if (obj?.Properties.TryGetValue("caption", out var captionValue) == true)
         {
@@ -413,8 +384,108 @@ public static partial class DefaultConfig
         context.Document.Add(new CodeBlock(
             string.Join("\n", lines),
             styleKey,
-            new CodeOptions(numbers, columns, fontFamily)));
+            new CodeOptions(numbers, columns, codeFont)));
     }
+
+    private static (string StyleKey, CodeFont? Font) ReadCodeFont(
+        BuilderContext context,
+        DataValue? value)
+    {
+        if (value is null)
+        {
+            return ("codeBlock", null);
+        }
+
+        if (value is StringValue textValue)
+        {
+            var text = textValue.Value.Trim();
+            switch (text)
+            {
+                case "" or "8":
+                    return ("codeBlock", null);
+                case "10" or "11":
+                    return ("codeBlock11", null);
+                case "12":
+                    return ("codeBlock12", null);
+            }
+
+            if (int.TryParse(text, out _))
+            {
+                WarnListingFont(
+                    context,
+                    $"LISTING: неизвестный размер шрифта «{text}»; используется 8.");
+                return ("codeBlock", null);
+            }
+
+            // Не число — имя семейства; размер остаётся 8.
+            return ("codeBlock", new CodeFont(Family: text));
+        }
+
+        if (value is not ObjectValue obj)
+        {
+            WarnListingFont(context, "LISTING: font должен быть строкой или объектом.");
+            return ("codeBlock", null);
+        }
+
+        foreach (var key in obj.Properties.Keys)
+        {
+            if (key is not ("size" or "name" or "bold" or "italic"
+                or "underline" or "strike" or "strikeThrough"))
+            {
+                WarnListingFont(
+                    context,
+                    $"LISTING: неизвестное поле font «{key}».");
+            }
+        }
+
+        var size = 8;
+        if (obj.Properties.TryGetValue("size", out var sizeValue))
+        {
+            var raw = BuiltinActions.AsString(sizeValue).Trim();
+            if (int.TryParse(raw, out var parsed) && parsed is >= 6 and <= 72)
+            {
+                size = parsed;
+            }
+            else
+            {
+                WarnListingFont(
+                    context,
+                    $"LISTING: неверный размер шрифта «{raw}» (ожидается 6–72).");
+            }
+        }
+
+        var family = obj.Properties.TryGetValue("name", out var nameValue)
+            ? BuiltinActions.AsString(nameValue).Trim()
+            : string.Empty;
+        var bold = ReadBoolOption(obj, "bold", false, context);
+        var italic = ReadBoolOption(obj, "italic", false, context);
+        var underline = ReadBoolOption(obj, "underline", false, context);
+        var strike = ReadBoolOption(obj, "strike", false, context)
+            || ReadBoolOption(obj, "strikeThrough", false, context);
+
+        var styleKey = size switch
+        {
+            10 => "codeBlock11",
+            12 => "codeBlock12",
+            _ => "codeBlock"
+        };
+
+        return (styleKey, new CodeFont(
+            string.IsNullOrWhiteSpace(family) ? null : family,
+            size,
+            bold,
+            italic,
+            underline,
+            strike));
+    }
+
+    private static void WarnListingFont(BuilderContext context, string message) =>
+        context.Diagnostics.Warning(
+            message,
+            context.CurrentPosition,
+            null,
+            context.CurrentLength,
+            "docsrc.listing-font");
 
     [Directive("CODE", "\"path\"")]
     public static void Code(BuilderContext context, DataValue argument)

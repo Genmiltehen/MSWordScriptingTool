@@ -1336,7 +1336,7 @@ public static class DocxRenderer
                     block.StyleKey,
                     lines[index],
                     options.NumberLines ? index + 1 : null,
-                    options.FontFamily));
+                    options.Font));
             }
         }
 
@@ -1389,7 +1389,7 @@ public static class DocxRenderer
                         block.StyleKey,
                         lines[index],
                         options.NumberLines ? index + 1 : null,
-                        options.FontFamily));
+                        options.Font));
                 }
 
                 // Ячейка обязана содержать хотя бы один абзац.
@@ -1411,7 +1411,7 @@ public static class DocxRenderer
             string? styleKey,
             string line,
             int? number,
-            string? fontFamily = null)
+            CodeFont? font = null)
         {
             var paragraph = NewParagraph(styleKey ?? "codeBlock");
 
@@ -1425,7 +1425,7 @@ public static class DocxRenderer
                         Val = TabStopValues.Right,
                         Position = 480
                     }));
-                paragraph.Append(CodeRun(fontFamily, new Text(
+                paragraph.Append(CodeRun(font, new Text(
                     value.ToString(System.Globalization.CultureInfo.InvariantCulture))
                 {
                     Space = SpaceProcessingModeValues.Preserve
@@ -1443,7 +1443,7 @@ public static class DocxRenderer
 
                 if (parts[i].Length > 0)
                 {
-                    paragraph.Append(CodeRun(fontFamily, new Text(parts[i])
+                    paragraph.Append(CodeRun(font, new Text(parts[i])
                     {
                         Space = SpaceProcessingModeValues.Preserve
                     }));
@@ -1453,17 +1453,52 @@ public static class DocxRenderer
             return paragraph;
         }
 
-        private static Run CodeRun(string? fontFamily, OpenXmlElement content)
+        private static Run CodeRun(CodeFont? font, OpenXmlElement content)
         {
             var run = new Run();
-            if (!string.IsNullOrWhiteSpace(fontFamily))
+            if (font is not null)
             {
-                run.Append(new RunProperties(new RunFonts
+                var properties = new RunProperties();
+                if (!string.IsNullOrWhiteSpace(font.Family))
                 {
-                    Ascii = fontFamily,
-                    HighAnsi = fontFamily,
-                    ComplexScript = fontFamily
-                }));
+                    properties.Append(new RunFonts
+                    {
+                        Ascii = font.Family,
+                        HighAnsi = font.Family,
+                        ComplexScript = font.Family
+                    });
+                }
+
+                if (font.Bold)
+                {
+                    properties.Append(new Bold());
+                }
+                if (font.Italic)
+                {
+                    properties.Append(new Italic());
+                }
+                if (font.StrikeThrough)
+                {
+                    properties.Append(new Strike());
+                }
+
+                if (font.SizePoints is { } size)
+                {
+                    var halfPoints = (size * 2).ToString(
+                        System.Globalization.CultureInfo.InvariantCulture);
+                    properties.Append(new FontSize { Val = halfPoints });
+                    properties.Append(new FontSizeComplexScript { Val = halfPoints });
+                }
+
+                if (font.Underline)
+                {
+                    properties.Append(new Underline { Val = UnderlineValues.Single });
+                }
+
+                if (properties.HasChildren)
+                {
+                    run.Append(properties);
+                }
             }
 
             run.Append(content);

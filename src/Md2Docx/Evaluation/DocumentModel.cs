@@ -130,10 +130,18 @@ public sealed record ListBlock(
     string? Caption = null,
     string? StyleKey = null) : DocumentBlock;
 
+public sealed record CodeFont(
+    string? Family = null,
+    int? SizePoints = null,
+    bool Bold = false,
+    bool Italic = false,
+    bool Underline = false,
+    bool StrikeThrough = false);
+
 public sealed record CodeOptions(
     bool NumberLines = false,
     int Columns = 1,
-    string? FontFamily = null);
+    CodeFont? Font = null);
 
 public sealed record CodeBlock(
     string Text,
